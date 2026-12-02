@@ -10,6 +10,7 @@ require_once __DIR__ . "/../../service/LlmCsrfService.php";
 require_once __DIR__ . "/../../service/LlmErrorReporter.php";
 require_once __DIR__ . "/../../service/LlmPromptCatalogService.php";
 require_once __DIR__ . "/../../service/LlmPromptHubSaveService.php";
+require_once __DIR__ . "/../../service/LlmPromptStructureService.php";
 require_once __DIR__ . "/ModuleLlmPromptsModel.php";
 
 /**
@@ -69,6 +70,10 @@ class ModuleLlmPromptsController extends BaseController
             case 'get':
                 $this->requireAccess('select');
                 $this->handleGet();
+                break;
+            case 'structure':
+                $this->requireAccess('select');
+                $this->handleStructure();
                 break;
             case 'get_version':
                 $this->requireAccess('select');
@@ -131,6 +136,29 @@ class ModuleLlmPromptsController extends BaseController
             return;
         } catch (Exception $e) {
             $this->sendJsonResponse(['error' => LlmErrorReporter::report('Loading a prompt', $e)], 500);
+            return;
+        }
+
+        if ($row === null) {
+            $this->sendJsonResponse(['error' => 'Prompt not found'], 404);
+            return;
+        }
+        $this->sendJsonResponse($row);
+    }
+
+    /**
+     * structure: the tagged blocks of a CMS prompt (builders + raw author template), or unsupported.
+     */
+    private function handleStructure()
+    {
+        try {
+            $row = (new LlmPromptStructureService($this->model->get_services()))
+                ->describe($this->stringParam('key'), (int)$_SESSION['id_user']);
+        } catch (InvalidArgumentException $e) {
+            $this->sendJsonResponse(['error' => $e->getMessage()], 400);
+            return;
+        } catch (Throwable $e) {
+            $this->sendJsonResponse(['error' => LlmErrorReporter::report('Building a prompt structure', $e)], 500);
             return;
         }
 

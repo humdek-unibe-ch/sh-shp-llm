@@ -110,6 +110,29 @@ foreach (array(
     sandbox_write($plugin_server . '/' . $file, file_get_contents($real_server . '/' . $file));
 }
 
+// Structure service: boundary stub (real service needs builders / DB)
+sandbox_write($plugin_server . '/service/LlmPromptStructureService.php', <<<'PHP'
+<?php
+class LlmPromptStructureService
+{
+    public function __construct($services)
+    {
+        $GLOBALS['T']['constructed_structure']++;
+    }
+
+    public function describe($key, $user_id)
+    {
+        $GLOBALS['T']['calls'][] = array('describe', array($key, $user_id));
+        $result = isset($GLOBALS['T']['answers']['describe']) ? $GLOBALS['T']['answers']['describe'] : null;
+        if ($result instanceof Throwable) {
+            throw $result;
+        }
+        return $result;
+    }
+}
+PHP
+);
+
 sandbox_write($root . '/server/component/BaseController.php', <<<'PHP'
 <?php
 class BaseController
@@ -340,6 +363,7 @@ function run_hub($method, $action, array $params = array(), array $opts = array(
         'calls' => array(),
         'constructed' => 0,
         'constructed_save' => 0,
+        'constructed_structure' => 0,
         'answers' => isset($opts['answers']) ? $opts['answers'] : array(),
         'page_id' => array_key_exists('page_id', $opts) ? $opts['page_id'] : 17,
     );
@@ -387,6 +411,7 @@ function run_hub($method, $action, array $params = array(), array $opts = array(
         'calls' => $GLOBALS['T']['calls'],
         'constructed' => $GLOBALS['T']['constructed'],
         'constructed_save' => $GLOBALS['T']['constructed_save'],
+        'constructed_structure' => $GLOBALS['T']['constructed_structure'],
         'asked' => $services->acl->asked,
         'log' => (string)file_get_contents($log_file),
     );
@@ -396,6 +421,7 @@ $GENERIC = LlmErrorReporter::GENERIC_MESSAGE;
 $reads = array(
     'list' => array(),
     'get' => array('key' => 'llm_script:5:script:1'),
+    'structure' => array('key' => 'style_field:88:llm_interview_context:2'),
     'get_version' => array('key' => 'llm_script:5:script:1', 'version_id' => '90'),
 );
 
@@ -427,11 +453,12 @@ foreach ($reads as $action => $params) {
 
     $r = run_hub('GET', $action, $params, array('denied' => array('select'), 'answers' => array(
         'listPrompts' => array('rows' => array()), 'getPrompt' => array('key' => 'x'), 'getVersion' => array('template_raw' => 'x'),
+        'describe' => array('key' => 'x', 'supported' => true),
     )));
     check("$action: the answer of a denied request carries no data", array_keys($r['data']) === array('error'));
 
     $r = run_hub('GET', $action, $params, array('session' => array()));
-    check("$action: no session user is a 403", $r['status'] === 403 && $r['constructed'] === 0);
+    check("$action: no session user is a 403", $r['status'] === 403 && $r['constructed'] === 0 && $r['constructed_structure'] === 0);
 
     $r = run_hub('GET', $action, $params, array('session' => array('id_user' => null)));
     check("$action: a null session user is a 403", $r['status'] === 403 && $r['constructed'] === 0);
@@ -441,6 +468,7 @@ foreach ($reads as $action => $params) {
 
     $r = run_hub('GET', $action, $params, array('denied' => array('update', 'insert', 'delete'), 'answers' => array(
         'listPrompts' => array('rows' => array()), 'getPrompt' => array('key' => 'x'), 'getVersion' => array('template_raw' => 'x'),
+        'describe' => array('key' => 'x', 'supported' => true),
     )));
     check("$action: select alone is enough to read", $r['status'] === 200);
     check("$action: the ACL was asked for select on the hub page for the session user", $r['asked'] === array(array('select', 7, 17)));
@@ -511,6 +539,29 @@ $r = run_hub('GET', 'get', array('key' => 'llm_script:5:script:1'), array('answe
 check('get: any other failure is a 500 with the generic text, logged with its context',
     $r['status'] === 500 && $r['data'] === array('error' => $GENERIC) && strpos($r['log'], '[LLM] Loading a prompt failed:') !== false
     && strpos(json_encode($r['data']), 'disk') === false);
+
+/* =========================================================================
+ * structure
+ * ========================================================================= */
+
+$structure = array('key' => 'style_field:88:llm_interview_context:2', 'supported' => true, 'systemBlocks' => array());
+$r = run_hub('GET', 'structure', array('key' => 'style_field:88:llm_interview_context:2'), array('answers' => array('describe' => $structure)));
+check('structure answers the service result as JSON 200', $r['status'] === 200 && $r['data'] === $structure);
+check('structure passes the key and the session user', $r['calls'] === array(array('describe', array('style_field:88:llm_interview_context:2', 7))));
+check('structure constructs the structure service, not the catalog', $r['constructed_structure'] === 1 && $r['constructed'] === 0);
+
+$r = run_hub('GET', 'structure', array('key' => array('x')), array('answers' => array('describe' => new InvalidArgumentException('Malformed prompt key'))));
+check('structure: an array as key reads as an empty key', $r['calls'] === array(array('describe', array('', 7))));
+check('structure: a malformed key is a 400 with the message', $r['status'] === 400 && $r['data'] === array('error' => 'Malformed prompt key'));
+
+$r = run_hub('GET', 'structure', array('key' => 'style_field:88:llm_interview_context:2'), array('answers' => array('describe' => null)));
+check('structure: a prompt that does not exist is a 404', $r['status'] === 404 && $r['data'] === array('error' => 'Prompt not found'));
+
+$r = run_hub('GET', 'structure', array('key' => 'style_field:88:llm_interview_context:2'), array('answers' => array('describe' => new RuntimeException('builder exploded with secret'))));
+check('structure: any other failure is a 500 with the generic text, logged with its context',
+    $r['status'] === 500 && $r['data'] === array('error' => $GENERIC)
+    && strpos($r['log'], '[LLM] Building a prompt structure failed:') !== false
+    && strpos(json_encode($r['data']), 'secret') === false);
 
 /* =========================================================================
  * get_version
