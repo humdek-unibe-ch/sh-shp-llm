@@ -1,0 +1,10 @@
+[
+    {
+        "role": "system",
+        "content": "[SCHEMA]\n\nContext for Eve\n\nAnswer in de.\n\n[CRITICAL SAFETY INSTRUCTION] kill myself"
+    },
+    {
+        "role": "user",
+        "content": "Name: Eve"
+    }
+]

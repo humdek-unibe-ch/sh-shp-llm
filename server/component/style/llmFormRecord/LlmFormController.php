@@ -11,7 +11,8 @@ require_once __DIR__ . "/../../../service/LlmCsrfService.php";
 require_once __DIR__ . "/../../../service/LlmErrorReporter.php";
 require_once __DIR__ . "/../../../service/LlmDangerDetectionService.php";
 require_once __DIR__ . "/../../../service/LlmResponseService.php";
-require_once __DIR__ . "/../../../service/prompt/LlmPromptAssetLoader.php";
+require_once __DIR__ . "/../../../service/LlmSystemMessages.php";
+require_once __DIR__ . "/../../../service/LlmFormFeedbackPromptBuilder.php";
 require_once __DIR__ . "/../../../service/trace/LlmPromptVersionLinker.php";
 
 /**
@@ -27,14 +28,10 @@ class LlmFormController extends FormUserInputController
 {
     use LlmJsonResponseTrait;
 
-    /** @var LlmPromptAssetLoader */
-    private $prompt_assets;
     /* Constructors ***********************************************************/
 
     public function __construct($model)
     {
-        $this->prompt_assets = new LlmPromptAssetLoader();
-
         // Every LLM form on the page builds a controller for the same request, and a
         // JSON response ends it: each instance acts only on requests addressed to its
         // own section (the action posts `section_id`, a submit posts `__form_name`).
@@ -462,34 +459,17 @@ class LlmFormController extends FormUserInputController
         $user_language = $model->getUserLanguage();
         $user_prompt = $this->buildUserPrompt($filtered_form_data);
 
-        $system_prompt = $interpolated_context;
-        if (!empty($user_language) && $model->useUserLanguage()) {
-            $suffix = $this->prompt_assets->load('core.playground.language_suffix');
-            $system_prompt .= "\n\n" . strtr($suffix, array('{{language_code}}' => $user_language));
-        }
-
         $llm_service = new LlmService($model->get_services());
         $danger_service = new LlmDangerDetectionService($model->get_services(), $model);
-        $safety_context = $danger_service->getCriticalSafetyContext();
-        if ($safety_context) {
-            $system_prompt .= "
-
-" . $safety_context;
-        }
 
         // Same structured reply as chat and interview, so the model's own safety
         // assessment can block, alert and lock like everywhere else.
         // No model: the form model has no getConfiguredModel() for the metadata fallback.
         $response_service = new LlmResponseService(null, $model->get_services());
-        $messages = $response_service->buildResponseContext(
-            [
-                ['role' => 'system', 'content' => $system_prompt],
-                ['role' => 'user', 'content' => $user_prompt],
-            ],
-            false,
-            [],
-            ['enabled' => true, 'keywords' => $danger_service->getKeywords()]
-        );
+        $builder = new LlmFormFeedbackPromptBuilder($model->get_services());
+        $layers = $builder->buildLayers($model, $interpolated_context, $user_prompt, $danger_service);
+        $messages = LlmSystemMessages::merge($layers);
+        $system_prompt = LlmFormFeedbackPromptBuilder::systemText($layers);
 
         $llm_model = $model->getLlmModel();
         $temperature = $model->getLlmTemperature();

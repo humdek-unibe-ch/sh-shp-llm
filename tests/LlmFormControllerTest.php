@@ -24,7 +24,10 @@
  * loader and LlmService.
  *
  * Run: php tests/LlmFormControllerTest.php
+ * Capture golden feedback messages (WP-E step 0 only): php tests/LlmFormControllerTest.php --write
  */
+
+$write = in_array('--write', $argv, true);
 
 foreach (array(
     'ENTRY_RECORD_ID' => 'record_id',
@@ -89,6 +92,20 @@ sandbox_write(
 sandbox_write(
     $plugin_server . '/service/LlmErrorReporter.php',
     file_get_contents(dirname(__DIR__) . '/server/service/LlmErrorReporter.php')
+);
+
+// Real layered feedback builder + layer tags + merge (WP-E); keep the LlmResponseService stand-in
+sandbox_write(
+    $plugin_server . '/service/LlmFormFeedbackPromptBuilder.php',
+    file_get_contents(dirname(__DIR__) . '/server/service/LlmFormFeedbackPromptBuilder.php')
+);
+sandbox_write(
+    $plugin_server . '/service/LlmPromptLayers.php',
+    file_get_contents(dirname(__DIR__) . '/server/service/LlmPromptLayers.php')
+);
+sandbox_write(
+    $plugin_server . '/service/LlmSystemMessages.php',
+    file_get_contents(dirname(__DIR__) . '/server/service/LlmSystemMessages.php')
 );
 
 // The real core controller (no copy): loaded from its own location, so its relative
@@ -278,11 +295,17 @@ class LlmDangerDetectionService
 
     public function getCriticalSafetyContext()
     {
+        if (!empty($GLOBALS['T']['no_keywords'])) {
+            return null;
+        }
         return '[CRITICAL SAFETY INSTRUCTION] kill myself';
     }
 
     public function getKeywords()
     {
+        if (!empty($GLOBALS['T']['no_keywords'])) {
+            return array();
+        }
         return array('kill myself', 'töten');
     }
 
@@ -390,8 +413,14 @@ class TModel
     public function isManualFeedbackEnabled() { return !empty($GLOBALS['T']['manual']); }
     public function getLlmContext() { return 'Context for {{name}}'; }
     public function extractContextFieldKeys() { return array('name'); }
-    public function getUserLanguage() { return ''; }
-    public function useUserLanguage() { return false; }
+    public function getUserLanguage()
+    {
+        return isset($GLOBALS['T']['language']) ? $GLOBALS['T']['language'] : '';
+    }
+    public function useUserLanguage()
+    {
+        return !empty($GLOBALS['T']['use_language']);
+    }
     public function getLlmModel() { return 'test-model'; }
     public function getLlmTemperature() { return 1; }
     public function getLlmMaxTokens() { return 100; }
@@ -465,6 +494,9 @@ function run_controller($post, $user_id, $flags = array())
         'llm_safety' => isset($flags['llm_safety']) ? $flags['llm_safety'] : null,
         'llm_safety_call' => null,
         'danger_config' => null,
+        'language' => isset($flags['language']) ? $flags['language'] : '',
+        'use_language' => !empty($flags['use_language']),
+        'no_keywords' => !empty($flags['no_keywords']),
     );
     $_POST = $post;
     $_SESSION = $user_id === null ? array() : array('id_user' => $user_id);
@@ -607,11 +639,11 @@ check('danger_word_in_interpolated_context_detected: an array value (only in the
 $r = run_controller(array('__llm_action' => 'regenerate', 'section_id' => '12', '__record_id' => '7', 'name' => 'Eve'), 42);
 check('safe_submission_has_safety_block: the LLM is called', had($r, 'llm_call') && !had($r, 'danger_handled'));
 check('safe_submission_has_safety_block: the system prompt carries the critical safety instruction',
-    isset($r['messages'][1]) && $r['messages'][1]['role'] === 'system'
-    && strpos($r['messages'][1]['content'], 'CRITICAL SAFETY INSTRUCTION') !== false
-    && strpos($r['messages'][1]['content'], 'Context for Eve') === 0);
+    isset($r['messages'][0]) && $r['messages'][0]['role'] === 'system'
+    && strpos($r['messages'][0]['content'], 'CRITICAL SAFETY INSTRUCTION') !== false
+    && strpos($r['messages'][0]['content'], 'Context for Eve') !== false);
 check('safe_submission_asks_for_structured_safety: the response schema with the safety keywords comes first',
-    $r['messages'][0]['content'] === '[SCHEMA]' && $r['danger_config']['enabled'] === true
+    strpos($r['messages'][0]['content'], '[SCHEMA]') === 0 && $r['danger_config']['enabled'] === true
     && $r['danger_config']['keywords'] === array('kill myself', 'töten'));
 check('safe_submission: the model safety assessment is processed on the form conversation',
     had($r, 'llm_safety_processed') && $r['llm_safety_call'] === array('conversation_id' => 77, 'user_id' => 42, 'section_id' => 12));
@@ -730,6 +762,65 @@ $r = run_controller(array('__llm_action' => 'regenerate', 'section_id' => '999',
 check('action addressed to another section is not this controller\'s business (no 403 from it)', $r['json'] === null && !had($r, 'llm_call'));
 $r = run_controller(array('__llm_form' => '1', '__form_name' => 'some_other_form', 'name' => 'Eve'), 42, $evil);
 check('submit of another form is not this controller\'s business (no 403 from it)', $r['json'] === null && !had($r, 'llm_call'));
+
+/* =========================================================================
+ * Golden feedback messages (WP-E step 0): byte-identical after the builder
+ * ========================================================================= */
+
+echo "\n== Golden feedback prompt messages ==\n";
+
+$fixture_dir = dirname(__DIR__) . '/tests/fixtures/feedback-prompt';
+if (!class_exists('LlmSystemMessages', false)) {
+    require_once $plugin_server . '/service/LlmSystemMessages.php';
+}
+
+function feedback_encode($messages)
+{
+    return json_encode($messages, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) . "\n";
+}
+
+function feedback_save_or_assert($name, array $messages)
+{
+    global $write, $fixture_dir;
+    $path = $fixture_dir . '/' . $name . '.json';
+    $payload = LlmSystemMessages::merge($messages);
+    $encoded = feedback_encode($payload);
+    if ($write) {
+        if (is_file($path)) {
+            echo "refuse --write: fixture already exists: $path\n";
+        } else {
+            if (!is_dir(dirname($path))) {
+                mkdir(dirname($path), 0777, true);
+            }
+            file_put_contents($path, $encoded);
+            echo "wrote: $path\n";
+        }
+    }
+    check("golden fixture exists: $name", is_file($path));
+    if (!is_file($path)) {
+        return;
+    }
+    $expected = json_decode(file_get_contents($path), true);
+    check("golden decode: $name", is_array($expected));
+    // Compare the merged payload (what the real callLlmApi sends) so tagging +
+    // an earlier merge() stay byte-identical to today's messages.
+    check("golden equal: $name", LlmSystemMessages::merge($messages) === $expected);
+}
+
+$golden_cases = array(
+    'language-on-keywords' => array('language' => 'de', 'use_language' => true),
+    'language-off' => array(),
+    'no-keywords' => array('no_keywords' => true),
+);
+foreach ($golden_cases as $name => $flags) {
+    $r = run_controller(
+        array('__llm_action' => 'regenerate', 'section_id' => '12', '__record_id' => '7'),
+        42,
+        $flags
+    );
+    check("golden $name: LLM called", had($r, 'llm_call') && !empty($r['messages']));
+    feedback_save_or_assert($name, $r['messages']);
+}
 
 echo "\n";
 $failed = count($GLOBALS['__fails']);
