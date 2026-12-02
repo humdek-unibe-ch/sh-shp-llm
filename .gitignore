@@ -1,3 +1,6 @@
 upload
 *.log
 server/service/globals_untracked.php
+# Local browser test reports and one-time work plans
+tests/browser/reports/
+doc/plans/
