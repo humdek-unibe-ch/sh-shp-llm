@@ -149,6 +149,10 @@ $response = $llm_service->callLlmApi($messages, $model);
 // Response is automatically normalized
 ```
 
+Since v1.12.0 `callLlmApi()` joins all `system` messages, in their order, into one
+system message at the start (`LlmSystemMessages::merge()`); the other messages keep
+their order. Every request therefore reaches the provider with one system message.
+
 ### Manual Provider Access
 
 ```php

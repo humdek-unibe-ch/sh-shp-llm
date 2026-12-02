@@ -7,6 +7,7 @@ require_once __DIR__ . '/LlmFormInterviewAbort.php';
 require_once __DIR__ . '/LlmFormInterviewProjector.php';
 require_once __DIR__ . '/LlmResponseService.php';
 require_once __DIR__ . '/LlmLanguageUtility.php';
+require_once __DIR__ . '/LlmSystemMessages.php';
 require_once __DIR__ . '/prompt/LlmPromptAssetLoader.php';
 require_once __DIR__ . '/LlmSafetyConfigService.php';
 require_once __DIR__ . '/trace/LlmTraceHints.php';
@@ -111,22 +112,17 @@ class LlmFormInterviewContextBuilder
             }
         }
 
-        // Language rule LAST among system/context blocks (after the author
+        // Language rule LAST among the system blocks (after the author
         // prompt). Default-on (`llm_use_user_language`): the participant's
         // current UI language wins — including English — even when the
-        // author context is German or asks to "speak Deutsch". Placing it
-        // after the author text stops that text from winning by recency.
-        // When the flag is off the author context alone decides language.
+        // author context is German or asks to "speak Deutsch"; the author's
+        // spelling / tone rules still apply. When the flag is off the author
+        // context alone decides language. merge() below keeps this order
+        // inside the one system message.
         $language = method_exists($model, 'getUserLanguage') ? $model->getUserLanguage() : 'en';
         $use_user_language = method_exists($model, 'useUserLanguage') && $model->useUserLanguage();
         if ($use_user_language && $language !== '') {
-            $language_name = LlmLanguageUtility::getLanguageName($language);
-            $language_rule = 'CRITICAL LANGUAGE INSTRUCTION: '
-                . LlmLanguageUtility::generateLanguageInstruction($language)
-                . " Use {$language_name} and ONLY {$language_name} for all coach text and quick-reply suggestions,"
-                . ' even when the author context, field labels, option labels or earlier messages are in another language,'
-                . ' and even when the author context itself is written in another language or tells you to speak that language.'
-                . ' This overrides any other instruction about language unless the participant explicitly asks to switch.'
+            $language_rule = LlmLanguageUtility::buildLanguageRule($language, 'all coach text and quick-reply suggestions')
                 . ' Field names and option values inside interview.collected_fields stay exactly as supplied by the server.';
             // Code text plus the language name: the request trace stores it once for all users
             LlmTraceHints::share($language_rule);
@@ -140,12 +136,15 @@ class LlmFormInterviewContextBuilder
         }
 
         $response_service = new LlmResponseService($model, $this->services);
-        return $response_service->buildResponseContext(
+        // One system message: schema + safety, protocol, author context, form
+        // state, history, language rule, start instruction; then the replayed
+        // coach reply and the participant text.
+        return LlmSystemMessages::merge($response_service->buildResponseContext(
             $messages,
             false,
             array(),
             $this->buildDangerConfig($model)
-        );
+        ));
     }
 
     /**

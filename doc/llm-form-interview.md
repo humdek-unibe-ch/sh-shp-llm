@@ -407,16 +407,26 @@ the list is replaced).
 
 ## Language, quick replies and speech
 
+- **One system message (since v1.12.0).** Each turn sends one system
+  message with, in this order: response schema and safety, interview
+  protocol, author context, `CURRENT FORM STATE`, `RECORD HISTORY` (when
+  enabled), language rule and, on the first turn, the start instruction.
+  Then the replayed last coach reply (when still valid) and the participant
+  text.
+
 - **Language rule (default on).** With `llm_use_user_language = 1` (the
-  default) every turn appends a system instruction *after* the author
-  context so the participant's current UI language wins - including
+  default) every turn adds a language rule *after* the author context
+  (last block of the system message) so the participant's current UI language wins - including
   English - even when the author prompt is written in another language or
   tells the coach to speak that language, and even when field labels or
   earlier turns are in another language (unless the participant explicitly
   asks to switch). Switching the site language mid-interview switches the
   coach on the next turn. Untick the flag so only the author context
   decides. Field names and option values in `interview.collected_fields`
-  stay exactly as supplied by the server. The built-in UI texts (buttons,
+  stay exactly as supplied by the server. The rule only decides the
+  language: spelling, tone, form of address and style rules of the author
+  context still apply. A Swiss locale (`de-CH`) asks for Swiss Standard
+  German ("ss", never "ß") (since v1.12.0). The built-in UI texts (buttons,
   dialogs, hints) always follow the UI language. Prefer language-neutral
   address rules in the author context when you expect mixed UI languages.
 - **Quick replies.** The coach may return `content.suggestions` (up to six

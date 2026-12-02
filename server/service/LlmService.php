@@ -12,6 +12,7 @@ require_once __DIR__ . '/exception/LlmException.php';
 require_once __DIR__ . '/exception/LlmValidationException.php';
 require_once __DIR__ . '/exception/LlmRateLimitException.php';
 require_once __DIR__ . '/exception/LlmApiException.php';
+require_once __DIR__ . '/LlmSystemMessages.php';
 
 /**
  * Main LLM Service
@@ -1700,6 +1701,11 @@ class LlmService extends BaseLlmService
                 'callLlmApi strict mode requires log_options with conversation_id'
             );
         }
+
+        // Every request sends one system message at the start (v1.12.0):
+        // forms, chat, interview, scripts, memory, Prompt Lab, therapy chat.
+        // Payload, logged request and request trace all use the merged list.
+        $messages = LlmSystemMessages::merge(is_array($messages) ? $messages : array());
 
         $config = $this->getLlmConfig();
 

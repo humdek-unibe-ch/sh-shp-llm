@@ -81,6 +81,31 @@ class LlmLanguageUtility
     }
 
     /**
+     * Language rule of a prompt (v1.12.0). It only decides WHICH language the
+     * model writes in: the context's rules on spelling, tone, form of address
+     * and style still apply. The earlier rule "overrides any other instruction",
+     * so it also beat an author's "write ss, not ß". A Swiss session locale
+     * (de-CH) asks for Swiss Standard German spelling.
+     *
+     * @param string $languageCode 2-letter code
+     * @param string $output What must be written in that language, e.g. "all responses"
+     * @return string
+     */
+    public static function buildLanguageRule($languageCode, $output)
+    {
+        $name = self::getLanguageName($languageCode);
+        $locale = strtolower(str_replace('_', '-', (string)($_SESSION['user_language_locale'] ?? '')));
+        $instruction = ($languageCode === 'de' && $locale === 'de-ch')
+            ? 'Antworte auf Deutsch in Schweizer Hochdeutsch (kein Dialekt): schreibe immer "ss", nie "ß" (z. B. "gross", "Strasse", "heisst").'
+            : self::generateLanguageInstruction($languageCode);
+        return 'LANGUAGE RULE: ' . $instruction
+            . " Write {$output} in {$name}, even when the context, field or option labels or earlier messages"
+            . ' are in another language or ask for another language, unless the user explicitly asks to switch.'
+            . " This rule only decides the language: follow the context's instructions on spelling, tone,"
+            . ' form of address and style.';
+    }
+
+    /**
      * Get all supported languages
      *
      * @return array Array of language codes and names

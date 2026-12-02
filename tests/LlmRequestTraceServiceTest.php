@@ -88,6 +88,7 @@ register_shutdown_function(function () use ($root, $log_file) {
 
 foreach (array(
     'service/LlmService.php',
+    'service/LlmSystemMessages.php',
     'service/LlmErrorReporter.php',
     'service/LlmTransaction.php',
     'service/globals.php',

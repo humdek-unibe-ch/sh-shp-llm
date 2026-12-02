@@ -7,6 +7,7 @@ require_once __DIR__ . '/LlmResponseService.php';
 require_once __DIR__ . '/prompt/LlmPromptAssetLoader.php';
 require_once __DIR__ . '/LlmSafetyConfigService.php';
 require_once __DIR__ . '/trace/LlmTraceHints.php';
+require_once __DIR__ . '/LlmSystemMessages.php';
 
 /**
  * LLM Context Service
@@ -80,7 +81,7 @@ class LlmContextService
      *
      * @param int|null $conversation_id Optional conversation ID for progress tracking
      * @param int|null $section_id Optional section ID for progress tracking
-     * @return array Context messages array
+     * @return array Context messages: the system layers merged into one system message (v1.12.0)
      */
     public function buildContextMessages($conversation_id = null, $section_id = null)
     {
@@ -138,7 +139,8 @@ class LlmContextService
             );
         }
 
-        return $context_messages;
+        // One system message: the layers in the order they now stand (v1.12.0)
+        return LlmSystemMessages::merge($context_messages);
     }
 
     /**
@@ -199,8 +201,8 @@ class LlmContextService
     /**
      * Apply language-specific context adaptations
      *
-     * Adds a separate, critical system message for language instructions at the very beginning.
-     * This ensures language consistency and allows switching in form mode.
+     * Adds the language rule (LlmLanguageUtility::buildLanguageRule()) before the author context.
+     * It decides the answer language; the author's spelling / tone rules still apply.
      *
      * @param array $context_messages Original context messages
      * @return array Modified context messages with language instruction as first entry
@@ -211,13 +213,9 @@ class LlmContextService
         $user_language = $this->model->getContextLanguage();
 
         require_once __DIR__ . '/LlmLanguageUtility.php';
-        $language_name = LlmLanguageUtility::getLanguageName($user_language);
-        $language_instruction = LlmLanguageUtility::generateLanguageInstruction($user_language);
-
-        // Create a separate critical system message for language
         $language_context = [
             'role' => 'system',
-            'content' => "CRITICAL LANGUAGE INSTRUCTION: " . $language_instruction . " Use {$language_name} and ONLY {$language_name} for all responses unless the user specifically requests to switch to a different language later in the conversation. This is your primary language rule that overrides any other instructions."
+            'content' => LlmLanguageUtility::buildLanguageRule($user_language, 'all responses')
         ];
         // Code text plus the language name: the request trace stores it once for all users
         LlmTraceHints::share($language_context['content']);

@@ -85,6 +85,7 @@ register_shutdown_function(function () use ($root) {
 // Real files, byte for byte
 foreach (array(
     'service/LlmService.php',
+    'service/LlmSystemMessages.php',
     'service/LlmErrorReporter.php',
     'service/globals.php',
     'service/LlmModelCapabilities.php',

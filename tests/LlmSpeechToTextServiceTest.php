@@ -92,6 +92,7 @@ foreach (array(
     'service/LlmFileNamingService.php',
     'service/LlmLanguageUtility.php',
     'service/LlmService.php',
+    'service/LlmSystemMessages.php',
     'service/LlmErrorReporter.php',
     'service/globals.php',
     'service/LlmModelCapabilities.php',

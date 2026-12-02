@@ -43,7 +43,7 @@ This will be automatically converted to a single system message.
 
 #### JSON Format (For Advanced Cases)
 
-For multiple system messages or specific role assignments, use JSON array format:
+For specific role assignments (e.g. example user / assistant turns), use JSON array format. Since v1.12.0 all `system` entries are joined, in their order, into the one system message at the start of the request; the other entries follow in their order:
 
 ```json
 [
@@ -202,7 +202,7 @@ Key topics:
 - Professional help resources
 ```
 
-**What the AI Receives (Enhanced)** - this system message first, then your context as its own system message:
+**What the AI Receives (Enhanced)** - this text first, then your context, in the same system message (since v1.12.0 all system parts of a request are sent as one system message):
 ```markdown
 ## STRICT CONVERSATION MODE ENABLED
 

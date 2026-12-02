@@ -1273,10 +1273,18 @@ $model_l = new InterviewFormModel();
 $res = $svc_l->open($model_l, null, 'tok-l');
 $conv_l = $res['state']['conversation_id'];
 
+// v1.12.0: every block is merged into the one system message at index 0.
 function language_lock_messages(array $messages)
 {
     return array_values(array_filter($messages, function ($m) {
-        return $m['role'] === 'system' && strpos($m['content'], 'CRITICAL LANGUAGE INSTRUCTION') === 0;
+        return $m['role'] === 'system' && strpos($m['content'], 'LANGUAGE RULE:') !== false;
+    }));
+}
+
+function system_message_count(array $messages)
+{
+    return count(array_filter($messages, function ($m) {
+        return $m['role'] === 'system';
     }));
 }
 
@@ -1286,7 +1294,18 @@ $res = $svc_l->turn($model_l, null, $conv_l, 0, 'hello', array(), 'req-l1');
 $lock = language_lock_messages($llm_l->last_messages);
 check('language: en turn carries exactly one language lock', count($lock) === 1
     && strpos($lock[0]['content'], 'Respond in English') !== false
-    && strpos($lock[0]['content'], 'ONLY English') !== false);
+    && strpos($lock[0]['content'], 'Write all coach text and quick-reply suggestions in English') !== false);
+check('one system message: only at index 0, then the participant text',
+    system_message_count($llm_l->last_messages) === 1 && $llm_l->last_messages[0]['role'] === 'system'
+    && end($llm_l->last_messages)['role'] === 'user' && end($llm_l->last_messages)['content'] === 'hello');
+$sys = $llm_l->last_messages[0]['content'];
+check('one system message: form state before the language rule, language rule last',
+    strpos($sys, 'CURRENT FORM STATE') !== false
+    && strpos($sys, 'CURRENT FORM STATE') < strpos($sys, 'LANGUAGE RULE:')
+    && substr(rtrim($sys), -strlen('stay exactly as supplied by the server.')) === 'stay exactly as supplied by the server.');
+check('language: the rule only decides the language, the author keeps spelling and style',
+    strpos($sys, 'overrides any other instruction') === false
+    && strpos($sys, "follow the context's instructions on spelling, tone, form of address and style") !== false);
 $rev = $res['state']['revision'];
 
 $model_l->language = 'de';
@@ -1294,10 +1313,21 @@ $llm_l->scripted[] = valid_interview_response(array(), 'title');
 $res = $svc_l->turn($model_l, null, $conv_l, $rev, 'hallo', array(), 'req-l2');
 $lock = language_lock_messages($llm_l->last_messages);
 check('language: de turn switches the lock', count($lock) === 1
-    && strpos($lock[0]['content'], 'Antworte auf Deutsch') !== false);
+    && strpos($lock[0]['content'], 'Antworte auf Deutsch') !== false
+    && strpos($lock[0]['content'], 'nie "ß"') === false);
 $rev = $res['state']['revision'];
-check('language: lock follows the protocol message', $llm_l->last_messages[0]['role'] === 'system'
-    && strpos($llm_l->last_messages[0]['content'], 'CRITICAL LANGUAGE INSTRUCTION') !== 0);
+check('language: lock follows the protocol text', $llm_l->last_messages[0]['role'] === 'system'
+    && strpos($llm_l->last_messages[0]['content'], 'LANGUAGE RULE:') > 0);
+
+// Swiss locale: Swiss Standard German spelling (ss, never ß).
+$_SESSION['user_language_locale'] = 'de-CH';
+$llm_l->scripted[] = valid_interview_response(array(), 'title');
+$res = $svc_l->turn($model_l, null, $conv_l, $rev, 'grüezi', array(), 'req-l2ch');
+$lock = language_lock_messages($llm_l->last_messages);
+check('language: de-CH asks for Swiss Standard German with ss', count($lock) === 1
+    && strpos($lock[0]['content'], 'Schweizer Hochdeutsch') !== false && strpos($lock[0]['content'], 'nie "ß"') !== false);
+unset($_SESSION['user_language_locale']);
+$rev = $res['state']['revision'];
 
 // Quick replies: sanitized unique list, replaced by the next answer.
 $with = json_decode(valid_interview_response(array(), 'title'), true);
