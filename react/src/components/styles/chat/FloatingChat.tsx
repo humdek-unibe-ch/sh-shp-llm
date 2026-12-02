@@ -490,11 +490,11 @@ export const FloatingChat: React.FC<FloatingChatProps> = ({ config }) => {
               <button
                 key={index}
                 type="button"
-                className="llm-shortcut-pill btn btn-sm btn-light"
+                className="llm-shortcut-pill"
                 onClick={() => handleShortcutClick(shortcut.message)}
                 title={shortcut.label}
               >
-                {shortcut.label}
+                <span className="llm-shortcut-pill-label">{shortcut.label}</span>
               </button>
             ))}
           </div>

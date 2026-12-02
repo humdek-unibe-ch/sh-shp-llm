@@ -974,30 +974,40 @@
   animation: llm-float-pulse 2s infinite;
 }
 
-/* ===== Shortcut Tray ===== */
+/* ===== Shortcut Tray =====
+ * Suggestions above the floating button (v1.12.0): one chip per line, aligned
+ * to the button's side, no tray background. The tray itself lets clicks through
+ * (only the chips catch them), so it never blocks the page.
+ *
+ * Restyle with these variables on a parent (e.g. the section's css class):
+ *   --llm-shortcut-gap, --llm-shortcut-max-width, --llm-shortcut-font-size,
+ *   --llm-shortcut-padding, --llm-shortcut-radius, --llm-shortcut-bg,
+ *   --llm-shortcut-color, --llm-shortcut-border, --llm-shortcut-shadow,
+ *   --llm-shortcut-hover-bg, --llm-shortcut-hover-color,
+ *   --llm-shortcut-hover-border, --llm-shortcut-hover-shadow
+ * Classes: .llm-shortcut-tray (+ .llm-shortcut-tray-<position>),
+ *   .llm-shortcut-pill, .llm-shortcut-pill-label
+ */
 .llm-shortcut-tray {
   position: fixed;
   z-index: 1050;
   display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  padding: 8px;
-  background-color: #ffffff;
-  border-radius: 12px;
-  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.15);
-  border: 1px solid #dee2e6;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--llm-shortcut-gap, 8px);
+  max-width: var(--llm-shortcut-max-width, min(320px, calc(100vw - 32px)));
+  pointer-events: none;
   animation: llm-shortcut-tray-enter 0.2s ease-out;
-  max-width: 300px;
 }
 
 @keyframes llm-shortcut-tray-enter {
   from {
     opacity: 0;
-    transform: scale(0.95) translateY(5px);
+    transform: translateY(5px);
   }
   to {
     opacity: 1;
-    transform: scale(1) translateY(0);
+    transform: translateY(0);
   }
 }
 
@@ -1010,6 +1020,7 @@
 .llm-shortcut-tray-bottom-left {
   bottom: 88px;
   left: 24px;
+  align-items: flex-start;
 }
 
 .llm-shortcut-tray-top-right {
@@ -1020,46 +1031,62 @@
 .llm-shortcut-tray-top-left {
   top: 88px;
   left: 24px;
+  align-items: flex-start;
 }
 
 .llm-shortcut-tray-bottom-center {
   bottom: 88px;
   left: 50%;
   transform: translateX(-50%);
-}
-
-.llm-shortcut-tray-bottom-center:hover {
-  transform: translateX(-50%);
+  align-items: center;
+  animation: none;
 }
 
 .llm-shortcut-tray-top-center {
   top: 88px;
   left: 50%;
   transform: translateX(-50%);
+  align-items: center;
+  animation: none;
 }
 
-.llm-shortcut-tray-top-center:hover {
-  transform: translateX(-50%);
-}
-
-/* Shortcut pills */
+/* Shortcut chips */
 .llm-shortcut-pill {
-  font-size: 13px;
-  padding: 6px 12px;
-  border-radius: 16px;
-  white-space: nowrap;
+  pointer-events: auto;
+  display: inline-flex;
+  max-width: 100%;
+  margin: 0;
+  padding: var(--llm-shortcut-padding, 8px 14px);
+  font-size: var(--llm-shortcut-font-size, 14px);
+  line-height: 1.3;
+  text-align: left;
+  color: var(--llm-shortcut-color, #212529);
+  background: var(--llm-shortcut-bg, #ffffff);
+  border: 1px solid var(--llm-shortcut-border, rgba(0, 0, 0, 0.08));
+  border-radius: var(--llm-shortcut-radius, 18px);
+  box-shadow: var(--llm-shortcut-shadow, 0 2px 8px rgba(0, 0, 0, 0.12));
   cursor: pointer;
-  transition: all 0.2s ease;
-  border: 1px solid #dee2e6;
-  color: #495057;
+  transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease, transform 0.15s ease;
 }
 
-.llm-shortcut-pill:hover {
-  background-color: #007bff;
-  color: #ffffff;
-  border-color: #007bff;
-  transform: translateY(-2px);
-  box-shadow: 0 2px 8px rgba(0, 123, 255, 0.3);
+.llm-shortcut-pill-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.llm-shortcut-pill:hover,
+.llm-shortcut-pill:focus-visible {
+  color: var(--llm-shortcut-hover-color, #212529);
+  background: var(--llm-shortcut-hover-bg, #f8f9fa);
+  border-color: var(--llm-shortcut-hover-border, rgba(0, 0, 0, 0.16));
+  box-shadow: var(--llm-shortcut-hover-shadow, 0 4px 12px rgba(0, 0, 0, 0.16));
+  transform: translateY(-1px);
+}
+
+.llm-shortcut-pill:focus-visible {
+  outline: 2px solid var(--llm-shortcut-hover-border, #007bff);
+  outline-offset: 2px;
 }
 
 .llm-shortcut-pill:active {
@@ -1069,9 +1096,7 @@
 /* Responsive - Mobile shortcut tray */
 @media (max-width: 576px) {
   .llm-shortcut-tray {
-    max-width: 200px;
-    gap: 6px;
-    padding: 6px;
+    gap: var(--llm-shortcut-gap, 6px);
   }
 
   .llm-shortcut-tray-bottom-right {
@@ -1095,7 +1120,7 @@
   }
 
   .llm-shortcut-pill {
-    font-size: 11px;
-    padding: 5px 10px;
+    font-size: var(--llm-shortcut-font-size, 13px);
+    padding: var(--llm-shortcut-padding, 6px 12px);
   }
 }

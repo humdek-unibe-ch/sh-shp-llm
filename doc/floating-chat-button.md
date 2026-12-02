@@ -27,6 +27,8 @@ button and the panel header avatar show it as `<img>` (button image class: `llm-
 Relative paths such as `assets/chat.png` resolve against the SelfHelp base path.
 | `floating_button_label` | text | `Chat` | Label text (hidden on mobile) |
 | `floating_chat_title` | text | `AI Assistant` | Modal header title |
+| `floating_shortcuts` | json | `[]` | Suggestions shown above the button on hover / focus (first tap on mobile) |
+| `floating_shortcuts_hide_delay` | text | `2` | Seconds the suggestions stay after the mouse leaves (0-60, decimals such as `0.5` or `0,5`; a text field since v1.12.0) |
 
 ### Position Options
 
@@ -122,6 +124,32 @@ The floating button respects Bootstrap theming. To customize:
   right: 32px;
 }
 ```
+
+### Shortcut Suggestions
+
+Since v1.12.0 the suggestions are stacked chips, one per line, aligned to the button's side (right for
+`*-right`, left for `*-left`, centred for `*-center`). There is no tray background, and the space between
+the chips lets clicks through, so the suggestions never block the page. A long text is cut with "…";
+the full text is the tooltip.
+
+Classes: `.llm-shortcut-tray` (and `.llm-shortcut-tray-<position>`), `.llm-shortcut-pill`,
+`.llm-shortcut-pill-label`. The look is set with CSS variables, so a project restyles it on a parent
+class without overriding rules:
+
+```css
+.my-project {
+  --llm-shortcut-bg: #eef5ff;
+  --llm-shortcut-color: #0b3d91;
+  --llm-shortcut-border: transparent;
+  --llm-shortcut-radius: 8px;
+  --llm-shortcut-hover-bg: #0b3d91;
+  --llm-shortcut-hover-color: #ffffff;
+  --llm-shortcut-max-width: 280px;
+}
+```
+
+Also available: `--llm-shortcut-gap`, `--llm-shortcut-font-size`, `--llm-shortcut-padding`,
+`--llm-shortcut-shadow`, `--llm-shortcut-hover-border`, `--llm-shortcut-hover-shadow`.
 
 ## Multiple Instances
 
