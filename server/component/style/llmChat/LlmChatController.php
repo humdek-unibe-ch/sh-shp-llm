@@ -1511,13 +1511,13 @@ class LlmChatController extends BaseController
             require_once __DIR__ . "/../../../service/LlmMemoryConfigService.php";
             require_once __DIR__ . "/../../../service/LlmMemoryTriggerService.php";
 
-            $config_service = new LlmMemoryConfigService($this->services);
+            $config_service = new LlmMemoryConfigService($this->model->get_services());
             $rule_ids = $this->model->getMemoryRuleIds();
             if (empty($rule_ids) || !$config_service->isMemoryEnabled()) {
                 return;
             }
 
-            $trigger_service = new LlmMemoryTriggerService($this->services, $config_service);
+            $trigger_service = new LlmMemoryTriggerService($this->model->get_services(), $config_service);
             $normalized = $trigger_service->normalizeLlmChatFormPayload(
                 $form_values, $readable_text, $user_id, $section_id, $conversation_id, $message_id
             );
@@ -1557,12 +1557,12 @@ class LlmChatController extends BaseController
             require_once __DIR__ . "/../../../service/LlmMemoryConfigService.php";
             require_once __DIR__ . "/../../../service/LlmMemoryTriggerService.php";
 
-            $config_service = new LlmMemoryConfigService($this->services);
+            $config_service = new LlmMemoryConfigService($this->model->get_services());
             if (!$config_service->isMemoryEnabled()) {
                 return;
             }
             $section_id = (int)$this->model->getSectionId();
-            $trigger_service = new LlmMemoryTriggerService($this->services, $config_service);
+            $trigger_service = new LlmMemoryTriggerService($this->model->get_services(), $config_service);
             $normalized = $trigger_service->normalizeSourcePayload(
                 LLM_MEMORY_SOURCE_LLM_CHAT_MESSAGE,
                 array('section_id' => $section_id, 'conversation_id' => (int)$conversation_id, 'message_id' => (int)$message_id),

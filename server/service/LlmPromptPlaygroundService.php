@@ -18,6 +18,7 @@ require_once __DIR__ . '/LlmFormInterviewService.php';
 require_once __DIR__ . '/LlmDangerDetectionService.php';
 require_once __DIR__ . '/../component/style/llmFormLogList/LlmFormInterviewPreviewModel.php';
 require_once __DIR__ . '/prompt/LlmPromptAssetLoader.php';
+require_once __DIR__ . '/LlmPromptLayers.php';
 
 /**
  * LLM Prompt Playground Service
@@ -1133,6 +1134,7 @@ class LlmPromptChatRuntimeModel
 
     /**
      * Parse the prompt into structured context messages. Supports JSON array format or plain-text system prompt.
+     * Messages are tagged with LlmPromptLayers ids (v1.12.0); merge() strips the tags.
      *
      * @return array<int, array{role: string, content: string}> Parsed context messages with optional media instructions appended.
      */
@@ -1140,7 +1142,11 @@ class LlmPromptChatRuntimeModel
     {
         $context = trim($this->prompt);
         if ($context === '') {
-            return array();
+            // Same send payload as before (empty): skipped author is dropped by merge().
+            // Media is only appended when there is author text (pre-v1.12.0 behaviour).
+            return array(
+                LlmPromptLayers::skipped(LlmPromptLayers::CHAT_AUTHOR, 'The chat has no context.')
+            );
         }
 
         if (substr($context, 0, 1) === '[') {
@@ -1156,7 +1162,10 @@ class LlmPromptChatRuntimeModel
                     if ($content === '') {
                         continue;
                     }
-                    $messages[] = array('role' => $role, 'content' => $content);
+                    $layer = ($role === 'user' || $role === 'assistant')
+                        ? LlmPromptLayers::CHAT_AUTHOR_EXAMPLE
+                        : LlmPromptLayers::CHAT_AUTHOR;
+                    $messages[] = LlmPromptLayers::tag(array('role' => $role, 'content' => $content), $layer);
                 }
                 if (!empty($messages)) {
                     return $this->appendMediaInstructions($messages);
@@ -1165,7 +1174,7 @@ class LlmPromptChatRuntimeModel
         }
 
         return $this->appendMediaInstructions(array(
-            array('role' => 'system', 'content' => $context)
+            LlmPromptLayers::tag(array('role' => 'system', 'content' => $context), LlmPromptLayers::CHAT_AUTHOR)
         ));
     }
 
@@ -1245,13 +1254,17 @@ class LlmPromptChatRuntimeModel
     private function appendMediaInstructions($messages)
     {
         if (($this->runtime_values['enable_media_rendering'] ?? '0') !== '1') {
+            $messages[] = LlmPromptLayers::skipped(
+                LlmPromptLayers::CHAT_MEDIA,
+                'Off: the section field enable_media_rendering is unchecked.'
+            );
             return $messages;
         }
 
-        $messages[] = array(
+        $messages[] = LlmPromptLayers::tag(array(
             'role' => 'system',
             'content' => 'When referencing images or videos, format them as markdown media links so the client can render them.'
-        );
+        ), LlmPromptLayers::CHAT_MEDIA);
 
         return $messages;
     }

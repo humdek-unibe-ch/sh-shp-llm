@@ -8,6 +8,12 @@ require_once __DIR__ . '/prompt/LlmPromptAssetLoader.php';
 require_once __DIR__ . '/LlmSafetyConfigService.php';
 require_once __DIR__ . '/trace/LlmTraceHints.php';
 require_once __DIR__ . '/LlmSystemMessages.php';
+require_once __DIR__ . '/LlmPromptLayers.php';
+require_once __DIR__ . '/LlmService.php';
+require_once __DIR__ . '/LlmFormModeService.php';
+require_once __DIR__ . '/LlmFloatingModeService.php';
+require_once __DIR__ . '/LlmStrictConversationService.php';
+require_once __DIR__ . '/LlmApiFormatterService.php';
 
 /**
  * LLM Context Service
@@ -67,31 +73,47 @@ class LlmContextService
     }
 
     /**
-     * Build the complete context messages based on configuration
-     *
-     * Layers, in the order they are applied:
-     * 1. Basic context - the parsed conversation context
-     * 2. Language rule (only when `llm_use_user_language` is enabled)
-     * 3. Unified response schema with safety detection (ALWAYS applied)
-     * 4. "No suggestions" instruction (only when hint suggestions are disabled)
-     * 5. Form mode, floating mode and strict conversation mode (the latter only when
-     *    enabled and the chat has context). They are independent: every enabled mode
-     *    applies. Each prepends its system message and they run form -> floating ->
-     *    strict, so the strict guardrail ends up first, then floating, then form.
+     * Context service of a chat model, wired like LlmChatController (no progress tracking).
+     */
+    public static function forChatModel($model, $services)
+    {
+        $llm_service = new LlmService($services);
+        return new self(
+            $model,
+            new LlmFormModeService(),
+            new LlmFloatingModeService(),
+            new LlmStrictConversationService($llm_service),
+            new LlmApiFormatterService($services),
+            null,
+            $services
+        );
+    }
+
+    /**
+     * The context as tagged layers, in send order (v1.12.0): what buildContextMessages() sends, before
+     * the merge, plus skipped layers for blocks a setting leaves out. The Prompts hub shows it.
      *
      * @param int|null $conversation_id Optional conversation ID for progress tracking
      * @param int|null $section_id Optional section ID for progress tracking
-     * @return array Context messages: the system layers merged into one system message (v1.12.0)
+     * @return array Tagged layer messages
      */
-    public function buildContextMessages($conversation_id = null, $section_id = null)
+    public function buildContextLayers($conversation_id = null, $section_id = null)
     {
-        // Get base context from model configuration
+        // Get base context from model configuration (author + media, tagged)
         $context_messages = $this->model->getParsedConversationContext();
 
         // Language rule: opt-in per chat (`llm_use_user_language`). Without
         // it the author context alone decides the answer language.
         if (method_exists($this->model, 'useUserLanguage') && $this->model->useUserLanguage()) {
             $context_messages = $this->applyLanguageContext($context_messages);
+        } else {
+            array_unshift(
+                $context_messages,
+                LlmPromptLayers::skipped(
+                    LlmPromptLayers::LANGUAGE_RULE,
+                    'Off: the section field llm_use_user_language is unchecked.'
+                )
+            );
         }
 
         // Build progress data if progress tracking is enabled
@@ -115,21 +137,36 @@ class LlmContextService
 
         // v1.3.0: when authors disabled the hint suggestion buttons on the
         // llmChat style, append a system instruction that tells the model
-        // to skip `content.suggestions` (the React layer remaps these to
-        // `next_step.suggestions` for rendering). This complements the
-        // React-side hide so we don't waste tokens generating buttons that
-        // never reach the user.
+        // to skip `content.suggestions`. When hints stay on, emit a skipped
+        // layer so the hub still shows the block.
         $context_messages = $this->applySuppressSuggestionsContext($context_messages);
 
         // Mode instructions stack: each builder prepends its own system message, so
         // every enabled mode takes effect. Applied form -> floating -> strict, which
         // leaves the strict guardrail first, then floating, then form, then the rest.
+        // When a mode is off, a skipped layer is unshifted at the same place.
         if ($this->model->isFormModeEnabled()) {
             $context_messages = $this->form_mode_service->buildFormModeContext($context_messages);
+        } else {
+            array_unshift(
+                $context_messages,
+                LlmPromptLayers::skipped(
+                    LlmPromptLayers::CHAT_FORM_MODE,
+                    'Off: enable_form_mode is unchecked.'
+                )
+            );
         }
 
         if ($this->model->isFloatingButtonEnabled()) {
             $context_messages = $this->floating_mode_service->buildFloatingModeContext($context_messages);
+        } else {
+            array_unshift(
+                $context_messages,
+                LlmPromptLayers::skipped(
+                    LlmPromptLayers::CHAT_FLOATING_MODE,
+                    'Off: enable_floating_button is unchecked.'
+                )
+            );
         }
 
         if ($this->model->shouldApplyStrictMode()) {
@@ -137,10 +174,42 @@ class LlmContextService
                 $context_messages,
                 $this->model->getConversationContext()
             );
+        } else {
+            $strict_reason = (method_exists($this->model, 'isStrictConversationModeEnabled')
+                && $this->model->isStrictConversationModeEnabled()
+                && !$this->model->hasConversationContext())
+                ? 'Off: the chat has no context.'
+                : 'Off: strict_conversation_mode is unchecked.';
+            array_unshift(
+                $context_messages,
+                LlmPromptLayers::skipped(LlmPromptLayers::CHAT_STRICT_MODE, $strict_reason)
+            );
         }
 
+        return $context_messages;
+    }
+
+    /**
+     * Build the complete context messages based on configuration
+     *
+     * Layers, in the order they are applied:
+     * 1. Basic context - the parsed conversation context
+     * 2. Language rule (only when `llm_use_user_language` is enabled)
+     * 3. Unified response schema with safety detection (ALWAYS applied)
+     * 4. "No suggestions" instruction (only when hint suggestions are disabled)
+     * 5. Form mode, floating mode and strict conversation mode (the latter only when
+     *    enabled and the chat has context). They are independent: every enabled mode
+     *    applies. Each prepends its system message and they run form -> floating ->
+     *    strict, so the strict guardrail ends up first, then floating, then form.
+     *
+     * @param int|null $conversation_id Optional conversation ID for progress tracking
+     * @param int|null $section_id Optional section ID for progress tracking
+     * @return array Context messages: the system layers merged into one system message (v1.12.0)
+     */
+    public function buildContextMessages($conversation_id = null, $section_id = null)
+    {
         // One system message: the layers in the order they now stand (v1.12.0)
-        return LlmSystemMessages::merge($context_messages);
+        return LlmSystemMessages::merge($this->buildContextLayers($conversation_id, $section_id));
     }
 
     /**
@@ -182,6 +251,10 @@ class LlmContextService
             return $context_messages;
         }
         if ($this->model->isHintSuggestionsEnabled()) {
+            $context_messages[] = LlmPromptLayers::skipped(
+                LlmPromptLayers::CHAT_SUPPRESS_SUGGESTIONS,
+                'Not added: quick replies are on (enable_hint_suggestions).'
+            );
             return $context_messages;
         }
         try {
@@ -191,10 +264,10 @@ class LlmContextService
             // Asset missing in tests / partial installs: silently skip.
             return $context_messages;
         }
-        $context_messages[] = [
+        $context_messages[] = LlmPromptLayers::tag([
             'role' => 'system',
             'content' => $instruction,
-        ];
+        ], LlmPromptLayers::CHAT_SUPPRESS_SUGGESTIONS);
         return $context_messages;
     }
 
@@ -213,10 +286,10 @@ class LlmContextService
         $user_language = $this->model->getContextLanguage();
 
         require_once __DIR__ . '/LlmLanguageUtility.php';
-        $language_context = [
+        $language_context = LlmPromptLayers::tag([
             'role' => 'system',
             'content' => LlmLanguageUtility::buildLanguageRule($user_language, 'all responses')
-        ];
+        ], LlmPromptLayers::LANGUAGE_RULE);
         // Code text plus the language name: the request trace stores it once for all users
         LlmTraceHints::share($language_context['content']);
 
@@ -314,4 +387,3 @@ class LlmContextService
     }
 }
 ?>
-

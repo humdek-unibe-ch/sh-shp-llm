@@ -19,6 +19,7 @@
  *   the LLM's understanding of context.
  */
 require_once __DIR__ . '/prompt/LlmPromptAssetLoader.php';
+require_once __DIR__ . '/LlmPromptLayers.php';
 
 class LlmStrictConversationService
 {
@@ -48,7 +49,10 @@ class LlmStrictConversationService
     public function buildStrictModeContext(array $originalContext, string $rawContext): array
     {
         if (empty($rawContext)) {
-            return $originalContext;
+            return array_merge(
+                [LlmPromptLayers::skipped(LlmPromptLayers::CHAT_STRICT_MODE, 'Off: the chat has no context.')],
+                $originalContext
+            );
         }
 
         // Extract key topics from context for the enforcement message
@@ -57,10 +61,10 @@ class LlmStrictConversationService
 
         // Create the enforcement system message. It refers to the context instead of
         // repeating it: $originalContext already carries the context once.
-        $enforcementMessage = [
+        $enforcementMessage = LlmPromptLayers::tag([
             'role' => 'system',
             'content' => $this->buildEnforcementPrompt($topicList)
-        ];
+        ], LlmPromptLayers::CHAT_STRICT_MODE);
 
         // Prepend enforcement to original context
         return array_merge([$enforcementMessage], $originalContext);

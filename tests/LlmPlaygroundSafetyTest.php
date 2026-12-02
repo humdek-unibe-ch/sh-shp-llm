@@ -51,6 +51,7 @@ register_shutdown_function(function () use ($root) {
 
 pg_write($service_dir . '/LlmPromptPlaygroundService.php', file_get_contents($real_service . '/LlmPromptPlaygroundService.php'));
 pg_write($service_dir . '/LlmPromptExecutionProfileService.php', file_get_contents($real_service . '/LlmPromptExecutionProfileService.php'));
+pg_write($service_dir . '/LlmPromptLayers.php', file_get_contents($real_service . '/LlmPromptLayers.php'));
 
 pg_write($service_dir . '/base/BaseLlmService.php', <<<'PHP'
 <?php

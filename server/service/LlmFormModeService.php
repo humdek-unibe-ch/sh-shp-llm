@@ -8,6 +8,7 @@
  * Handles form mode context building and form value processing.
  */
 require_once __DIR__ . '/prompt/LlmPromptAssetLoader.php';
+require_once __DIR__ . '/LlmPromptLayers.php';
 
 class LlmFormModeService
 {
@@ -33,10 +34,10 @@ class LlmFormModeService
      */
     public function buildFormModeContext($existing_context = [])
     {
-        $form_mode_instruction = [
+        $form_mode_instruction = LlmPromptLayers::tag([
             'role' => 'system',
             'content' => $this->prompt_assets->load('core.form_mode.system')
-        ];
+        ], LlmPromptLayers::CHAT_FORM_MODE);
 
         // Prepend form mode instruction to existing context
         return array_merge([$form_mode_instruction], $existing_context);

@@ -25,6 +25,7 @@ require_once __DIR__ . '/../constants/LlmResponseSchema.php';
 require_once __DIR__ . '/prompt/LlmPromptAssetLoader.php';
 require_once __DIR__ . '/trace/LlmTraceHints.php';
 require_once __DIR__ . '/LlmErrorReporter.php';
+require_once __DIR__ . '/LlmPromptLayers.php';
 
 class LlmResponseService
 {
@@ -89,10 +90,10 @@ class LlmResponseService
             $schema_instruction = $this->addSafetyInstructions($schema_instruction, $danger_config['keywords']);
         }
 
-        $structured_message = [
+        $structured_message = LlmPromptLayers::tag([
             'role' => 'system',
             'content' => $schema_instruction
-        ];
+        ], LlmPromptLayers::RESPONSE_SCHEMA);
 
         // Prepend schema instruction to existing context
         return array_merge([$structured_message], $existing_context);

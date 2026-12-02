@@ -8,6 +8,7 @@
  * Handles floating mode context building to optimize text formatting for chat panels.
  */
 require_once __DIR__ . '/prompt/LlmPromptAssetLoader.php';
+require_once __DIR__ . '/LlmPromptLayers.php';
 
 class LlmFloatingModeService
 {
@@ -27,10 +28,10 @@ class LlmFloatingModeService
      */
     public function buildFloatingModeContext($existing_context = [])
     {
-        $floating_mode_instruction = [
+        $floating_mode_instruction = LlmPromptLayers::tag([
             'role' => 'system',
             'content' => $this->prompt_assets->load('core.floating_mode.system')
-        ];
+        ], LlmPromptLayers::CHAT_FLOATING_MODE);
 
         // Prepend floating mode instruction to existing context
         return array_merge([$floating_mode_instruction], $existing_context);

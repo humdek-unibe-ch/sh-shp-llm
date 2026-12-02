@@ -12,6 +12,7 @@ require_once __DIR__ . "/../../../service/LlmSafetyConfigService.php";
 require_once __DIR__ . "/../../../service/LlmErrorReporter.php";
 require_once __DIR__ . "/../../../service/prompt/LlmPromptAssetLoader.php";
 require_once __DIR__ . "/../../../service/trace/LlmPromptVersionLinker.php";
+require_once __DIR__ . "/../../../service/LlmPromptLayers.php";
 
 /**
  * The model class for the LLM chat component.
@@ -30,6 +31,9 @@ class LlmChatModel extends StyleModel
     private $conversation_id;
     private $conversation_id_resolved = false;
 
+    /** @var bool Set by createForStructure(): the constructor skips writes (data table creation). */
+    private static $structure_mode = false;
+
     /* Constructors ***********************************************************/
 
     /**
@@ -46,7 +50,24 @@ class LlmChatModel extends StyleModel
         $this->prompt_assets = new LlmPromptAssetLoader();
         $this->user_id = $_SESSION['id_user'] ?? null;
 
-        $this->initializeDataTableIfNeeded();
+        if (!self::$structure_mode) {
+            $this->initializeDataTableIfNeeded();
+        }
+    }
+
+    /**
+     * Model of a section for the Prompts hub structure view: the section's settings without side
+     * effects. The normal constructor may create the section's data table; a read-only admin view must
+     * not write.
+     */
+    public static function createForStructure($services, $section_id, $id_page)
+    {
+        self::$structure_mode = true;
+        try {
+            return new self($services, (int)$section_id, array(), (int)$id_page, array());
+        } finally {
+            self::$structure_mode = false;
+        }
     }
 
     /**
@@ -345,6 +366,7 @@ class LlmChatModel extends StyleModel
     /**
      * Parse conversation context into API-ready message array.
      * Supports JSON array or free text/markdown formats.
+     * Messages are tagged with LlmPromptLayers ids (v1.12.0); merge() strips the tags.
      */
     public function getParsedConversationContext()
     {
@@ -359,19 +381,44 @@ class LlmChatModel extends StyleModel
                 if (json_last_error() === JSON_ERROR_NONE && is_array($parsed)) {
                     foreach ($parsed as $item) {
                         if (isset($item['role']) && isset($item['content'])) {
-                            $messages[] = ['role' => $item['role'], 'content' => $item['content']];
+                            $layer = ($item['role'] === 'user' || $item['role'] === 'assistant')
+                                ? LlmPromptLayers::CHAT_AUTHOR_EXAMPLE
+                                : LlmPromptLayers::CHAT_AUTHOR;
+                            $messages[] = LlmPromptLayers::tag(
+                                ['role' => $item['role'], 'content' => $item['content']],
+                                $layer
+                            );
                         }
                     }
                 } else {
-                    $messages[] = ['role' => 'system', 'content' => $context];
+                    $messages[] = LlmPromptLayers::tag(
+                        ['role' => 'system', 'content' => $context],
+                        LlmPromptLayers::CHAT_AUTHOR
+                    );
                 }
             } else {
-                $messages[] = ['role' => 'system', 'content' => $context];
+                $messages[] = LlmPromptLayers::tag(
+                    ['role' => 'system', 'content' => $context],
+                    LlmPromptLayers::CHAT_AUTHOR
+                );
             }
+        } else {
+            $messages[] = LlmPromptLayers::skipped(
+                LlmPromptLayers::CHAT_AUTHOR,
+                'The chat has no context.'
+            );
         }
 
         if ($this->isMediaRenderingEnabled()) {
-            $messages[] = ['role' => 'system', 'content' => $this->prompt_assets->load('core.chat.media_rendering_instructions')];
+            $messages[] = LlmPromptLayers::tag(
+                ['role' => 'system', 'content' => $this->prompt_assets->load('core.chat.media_rendering_instructions')],
+                LlmPromptLayers::CHAT_MEDIA
+            );
+        } else {
+            $messages[] = LlmPromptLayers::skipped(
+                LlmPromptLayers::CHAT_MEDIA,
+                'Off: the section field enable_media_rendering is unchecked.'
+            );
         }
 
         return $messages;
