@@ -356,6 +356,8 @@ define('LLM_MEMORY_DEFAULT_HISTORY_TABLE', 'llm_memory_history');
 define('LLM_PROMPT_OWNER_MEMORY_RULE', 'llm_memory_rule');
 define('LLM_MEMORY_SOURCE_FORM_ACTION', 'form_action_submit');
 define('LLM_MEMORY_SOURCE_LLM_CHAT_FORM', 'llm_chat_form_submit');
+/** v1.12.0: an answered llmChat message (the section's memory_rule_ids). */
+define('LLM_MEMORY_SOURCE_LLM_CHAT_MESSAGE', 'llm_chat_message');
 define('LLM_MEMORY_SOURCE_LOGIN', 'login');
 define('LLM_MEMORY_SOURCE_PROFILE_NAME', 'profile_name_change');
 define('LLM_MEMORY_SOURCE_ADMIN_MANUAL', 'admin_manual');

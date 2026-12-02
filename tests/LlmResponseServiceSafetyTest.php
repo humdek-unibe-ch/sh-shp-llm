@@ -164,8 +164,8 @@ check('fallback structure: a safety assessment the model did produce is kept', $
 $error_fallback = private_call($svc, 'createErrorFallback', array());
 $a = $svc->assessSafety($error_fallback['data']);
 check('error fallback: no response at all means no safety claim', $a['assessed'] === false && $a['is_safe'] === null);
-check('error fallback: the participant text is the fixed notice',
-    $error_fallback['data']['content']['text_blocks'][0]['content'] === LlmResponseService::NO_ANSWER_NOTICE
+check('error fallback: the participant text is the LLM unavailable message (no db: the default)',
+    $error_fallback['data']['content']['text_blocks'][0]['content'] === LlmErrorReporter::DEFAULT_USER_MESSAGE
     && $error_fallback['is_error'] === true);
 
 // --- a turn without a usable answer ---------------------------------------------------
@@ -179,7 +179,7 @@ $down = $svc->callLlmWithSchemaValidation(function ($messages) use ($reason) {
 }, array());
 check('provider failure: not valid, and no raw response', $down['valid'] === false && $down['raw_response'] === null);
 check('provider failure: the participant text is the fixed notice',
-    $down['response']['data']['content']['text_blocks'][0]['content'] === LlmResponseService::NO_ANSWER_NOTICE);
+    $down['response']['data']['content']['text_blocks'][0]['content'] === LlmErrorReporter::DEFAULT_USER_MESSAGE);
 check('provider failure: the technical reason stays in error, out of the participant response',
     $down['error'] === $reason && strpos(json_encode($down['response']), 'secret-host') === false);
 

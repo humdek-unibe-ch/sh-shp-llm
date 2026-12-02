@@ -22,7 +22,7 @@ import { ConversationSidebar } from '../shared/ConversationSidebar';
 import { LoadingIndicator } from '../shared/LoadingIndicator';
 import { ProgressIndicator } from '../shared/ProgressIndicator';
 import { useChatState } from '../../../hooks/useChatState';
-import { createFormApi, createContinueApi, progressApi } from '../../../utils/api';
+import { createFormApi, createContinueApi, progressApi, handleApiError } from '../../../utils/api';
 import type { LlmChatConfig, SelectedFile, Message, ProgressData, Conversation } from '../../../types';
 import './LlmChat.css';
 
@@ -448,7 +448,7 @@ export const LlmChat: React.FC<LlmChatProps> = ({ config, shortcutRequest, onSho
       }
     } catch (error) {
       console.error('Failed to continue conversation:', error);
-      setError(error instanceof Error ? error.message : 'Failed to continue conversation');
+      setError(handleApiError(error));
       setIsProcessing(false);
       setIsFormSubmitting(false);
     }
@@ -517,7 +517,7 @@ export const LlmChat: React.FC<LlmChatProps> = ({ config, shortcutRequest, onSho
       }
     } catch (error) {
       console.error('Failed to submit form:', error);
-      setError(error instanceof Error ? error.message : 'Failed to submit form');
+      setError(handleApiError(error));
 
       // Track the failed submission for retry capability
       setLastFailedFormSubmission({
@@ -703,6 +703,21 @@ export const LlmChat: React.FC<LlmChatProps> = ({ config, shortcutRequest, onSho
                   {conversations.length > 0 && <Dropdown.Divider />}
                   {conversations.map((conv: Conversation) => {
                     const isBlocked = conv.blocked === true || conv.blocked === 1;
+                    const confirmDelete = (e: React.MouseEvent) => {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      const run = () => { void handleDeleteConversation(String(conv.id)); };
+                      if (typeof (window as any).$.confirm === 'function') {
+                        (window as any).$.confirm({
+                          title: config.deleteConfirmationTitle,
+                          content: config.deleteConfirmationMessage,
+                          type: 'red',
+                          buttons: { confirm: run, cancel: () => {} }
+                        });
+                      } else if (window.confirm(config.deleteConfirmationMessage)) {
+                        run();
+                      }
+                    };
                     return (
                       <Dropdown.Item
                         key={conv.id}
@@ -715,6 +730,15 @@ export const LlmChat: React.FC<LlmChatProps> = ({ config, shortcutRequest, onSho
                           {isBlocked && <i className="fas fa-ban text-warning mr-1 small"></i>}
                           {conv.title}
                         </span>
+                        <button
+                          type="button"
+                          className="btn btn-link btn-sm text-danger p-0 ml-2 llm-floating-conv-delete"
+                          title={config.deleteButtonTitle}
+                          aria-label={config.deleteButtonTitle}
+                          onClick={confirmDelete}
+                        >
+                          <i className="fas fa-trash-alt" aria-hidden="true"></i>
+                        </button>
                       </Dropdown.Item>
                     );
                   })}

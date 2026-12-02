@@ -60,7 +60,8 @@ export const LlmResultDisplay: React.FC<LlmResultDisplayProps> = ({
         </div>
       )}
 
-      {error && config.llmShowErrors && (
+      {/* LlmFormPanel sets only errors meant for the participant (v1.12.0) */}
+      {error && (
         <div className="alert alert-danger alert-dismissible fade show mb-3" role="alert">
           <i className="fas fa-exclamation-circle mr-2"></i>
           {error}

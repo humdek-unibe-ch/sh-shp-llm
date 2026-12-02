@@ -10,7 +10,7 @@
 
 import { useState, useCallback, useRef, useMemo } from 'react';
 import type { Conversation, Message, LlmChatConfig, SelectedFile, SendMessageResponse } from '../types';
-import { createConversationsApi, createMessagesApi, createAutoStartApi, handleApiError } from '../utils/api';
+import { createConversationsApi, createMessagesApi, createAutoStartApi, handleApiError, getLlmErrorMessage } from '../utils/api';
 
 /**
  * Check for auto-started conversation with timeout
@@ -454,7 +454,7 @@ export function useChatState(config: LlmChatConfig): UseChatStateReturn {
         };
       }
 
-      return { error: 'No conversation ID returned' };
+      return { error: getLlmErrorMessage() };
     } catch (err) {
       console.error('Failed to send message:', err);
       const errorMessage = handleApiError(err);

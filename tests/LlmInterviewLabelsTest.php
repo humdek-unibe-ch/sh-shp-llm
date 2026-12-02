@@ -41,10 +41,11 @@ class LabelsModel extends LlmFormLogListModel
     private $stub_fields;
     private $stub_language;
 
-    public function __construct($language, array $fields = array())
+    public function __construct($language, array $fields = array(), $db = null)
     {
         $this->stub_language = $language;
         $this->stub_fields = $fields;
+        $this->db = $db;
     }
 
     public function get_db_field($name, $default = '')
@@ -99,6 +100,35 @@ check('French in CH is unchanged', $l['resume'] === 'Continuer');
 $_SESSION['user_language_locale'] = 'en-GB';
 $l = (new LabelsModel('en'))->getInterviewLabels();
 check('English is unchanged', $l['close'] === 'Close');
+
+/* ---- LLM unavailable message from the LLM settings (v1.12.0) ---------------- */
+
+if (!defined('PAGE_LLM_CONFIG')) {
+    define('PAGE_LLM_CONFIG', 'sh_module_llm');
+}
+
+/** The settings page row and its fields: the database boundary only. */
+class LabelsDb
+{
+    public function get_default_language() { return 2; }
+    public function query_db_first($sql, $args = array())
+    {
+        if (strpos($sql, 'FROM pages') !== false) return array('id' => 9);
+        if (strpos($sql, 'get_page_fields') !== false) {
+            return array('llm_error_message' => 'Ups, da lief etwas schief. Versuche es später nochmal.');
+        }
+        return false;
+    }
+}
+
+$_SESSION['user_language_locale'] = 'de-CH';
+$_SESSION['user_language'] = 2;
+$l = (new LabelsModel('de', array(), new LabelsDb()))->getInterviewLabels();
+check('the configured LLM unavailable message is the generic and the busy error',
+    $l['errorGeneric'] === 'Ups, da lief etwas schief. Versuche es später nochmal.'
+    && $l['errorBusy'] === $l['errorGeneric']);
+$l = (new LabelsModel('de', array('llm_interview_labels' => json_encode(array('errorBusy' => 'Der Coach macht Pause.'))), new LabelsDb()))->getInterviewLabels();
+check('an author label still wins over the LLM unavailable message', $l['errorBusy'] === 'Der Coach macht Pause.');
 
 echo "\n" . $GLOBALS['__checks'] . ' checks, ' . count($GLOBALS['__fails']) . " failures\n";
 exit(count($GLOBALS['__fails']) === 0 ? 0 : 1);

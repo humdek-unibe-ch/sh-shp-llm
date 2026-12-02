@@ -5,6 +5,7 @@
  * - **API Keys**: Provider API key management (ApiKeysSection)
  * - **Model Defaults**: Default model, temperature, max tokens (ModelDefaultsSection)
  * - **Safety**: Global danger detection keywords, alert emails, blocked message (SafetySection)
+ * - **Participant Messages**: LLM unavailable message, per language (MessagesSection)
  * - **Memory Config**: Summary of memory subsystem configuration (MemorySettingsSummary)
  *
  * Loads initial config from a bootstrap payload passed by the PHP view.
@@ -16,6 +17,7 @@ import type { SettingsBootConfig } from '../../settings';
 import { ApiKeysSection } from './ApiKeysSection';
 import { ModelDefaultsSection } from './ModelDefaultsSection';
 import { SafetySection } from './SafetySection';
+import { MessagesSection } from './MessagesSection';
 import { AuditSection } from './AuditSection';
 import { MemorySettingsSummary } from './MemorySettingsSummary';
 
@@ -237,6 +239,10 @@ export const SettingsApp: React.FC<Props> = ({ config }) => {
     (dirty.danger_blocked_message as Record<string, string> | undefined)
     ?? { ...(getField('safety', 'danger_blocked_message')?.value ?? {}) };
 
+  const errorMessages: Record<string, string> =
+    (dirty.llm_error_message as Record<string, string> | undefined)
+    ?? { ...(getField('messages', 'llm_error_message')?.value ?? {}) };
+
   return (
     <div className="llm-settings-app">
       {error && <div className="alert alert-danger alert-dismissible fade show" role="alert">
@@ -279,6 +285,13 @@ export const SettingsApp: React.FC<Props> = ({ config }) => {
         getField={(n: string) => getField('safety', n)}
         getVal={(n: string) => getVal('safety', n)}
         messages={blockedMessages}
+        onChange={handleChange}
+        disabled={!canUpdate}
+      />
+
+      <MessagesSection
+        getField={(n: string) => getField('messages', n)}
+        errorMessages={errorMessages}
         onChange={handleChange}
         disabled={!canUpdate}
       />

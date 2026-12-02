@@ -177,15 +177,16 @@ mysql -u <user> -p <database> < server/plugins/sh-shp-llm/server/db/optional/ena
 
 Then clear the SelfHelp cache, because styles and fields are cached. The file can be run again at any time. It changes nothing when SurveyJS or the LLM `v1.8.0` migration is missing.
 
-### llmChat With Data Saving Enabled
+### llmChat Messages
 
-Use the same `llm_memory_update` form action on the generated chat data table. The section field `memory_rule_ids` is ignored in this mode.
-
-### llmChat With Data Saving Disabled
-
-1. Create a memory rule on the LLM Memory → Rules tab (source `llmChat form submit` labels it for chats; any rule can be picked).
+1. Create a memory rule on the LLM Memory → Rules tab (source `llmChat message` labels it for chats; any rule can be picked).
 2. On the `llmChat` section, open `memory_rule_ids` and select one or more rules. Leave empty to switch memory off for the chat.
-3. Memory still runs only on **chat form** submissions (structured answers), not on free-text messages.
+3. After every answered message (also in the floating chat) the rules run in the background as a scheduled job (**Scheduled Jobs**, source `llm_chat_message`). The rule gets the exchange: `{{readable_text}}` is "Participant: … Assistant: …", the event payload has `user_message` and `assistant_message`. Example: "call me Stefan" lets the rule store the preferred name. The reply is not delayed. Each run is one extra LLM call, so write the rule to keep only what is worth remembering. Guests get no memory.
+
+### llmChat Forms
+
+- Data saving disabled: a submitted **chat form** also runs the rules of `memory_rule_ids` (source `llm_chat_form_submit`).
+- Data saving enabled: use the same `llm_memory_update` form action on the generated chat data table; `memory_rule_ids` is not used for the form submission.
 
 ### Sources Of Other Plugins
 
@@ -225,7 +226,7 @@ Rules with `source_type = login` run automatically after a successful login.
 
 ### Profile Name Change
 
-Rules with `source_type = profile_name_change` run automatically after a successful profile rename.
+Rules with `source_type = profile_name_change` run automatically after a successful profile rename, as a scheduled job (**Scheduled Jobs**, "LLM Memory Update (profile name change)"). The event payload has `old_name` and `new_name`. Nothing runs when the name did not change.
 
 ## Step 4: Use Memory In Prompts Or Content
 

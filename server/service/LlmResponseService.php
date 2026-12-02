@@ -34,12 +34,6 @@ class LlmResponseService
     const RETRY_ECHO_MAX_CHARS = 8000;
 
     /**
-     * Fixed text a participant sees when a turn produced no usable answer: the provider
-     * failed, or no reply passed the response schema. Never the model's text or the reason.
-     */
-    const NO_ANSWER_NOTICE = 'There was an issue getting a response. Please try again.';
-
-    /**
      * @var object Model instance for configuration
      */
     private $model;
@@ -1092,6 +1086,19 @@ class LlmResponseService
     }
 
     /**
+     * PageDb for LlmErrorReporter::userMessage(): from the services, else the model.
+     *
+     * @return object|null
+     */
+    private function db()
+    {
+        if (is_object($this->services) && method_exists($this->services, 'get_db')) {
+            return $this->services->get_db();
+        }
+        return is_object($this->model) && method_exists($this->model, 'get_db') ? $this->model->get_db() : null;
+    }
+
+    /**
      * Create error fallback when no response was received at all
      *
      * The participant only sees a generic notice; the technical reason is
@@ -1101,6 +1108,7 @@ class LlmResponseService
      */
     private function createErrorFallback()
     {
+        // The participant sees the global llm_error_message (v1.12.0)
         return [
             'valid' => true, // Mark as valid so it renders
             'data' => [
@@ -1110,7 +1118,7 @@ class LlmResponseService
                     'text_blocks' => [
                         [
                             'type' => 'warning',
-                            'content' => self::NO_ANSWER_NOTICE,
+                            'content' => LlmErrorReporter::userMessage($this->db()),
                             'style' => 'default'
                         ]
                     ],

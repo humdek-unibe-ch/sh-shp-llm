@@ -364,7 +364,7 @@ Form-action job config example:
 
 **llmChat with data saving enabled** — use a form action on the generated `llmChat_*` data table, same as above.
 
-**llmChat with data saving disabled** — select rules in the section field `memory_rule_ids` (the same multi-select). Empty = off (v1.8.0; before, every `llm_chat_form_submit` rule ran).
+**llmChat messages** — select rules in the section field `memory_rule_ids` (the same multi-select). They run in the background after every answered message (source `llm_chat_message`, v1.12.0) and, with data saving disabled, on a chat form submission. Empty = off.
 
 **Login** — no configuration needed. Rules with `source_type = login` fire automatically after successful login. Example rule:
 
@@ -417,7 +417,7 @@ This works in `conversation_context`, LLM script prompts, `llmResponse` template
 3. Create one or more rules in the `Rules` tab.
 4. Edit the rule prompt in Prompt Lab from that page.
 5. For core forms and surveys (including `formUserInputLogList` / `llmFormLogList`), select the rules in `memory_rule_ids` on the section (or add a `llm_memory_update` form action and select the rule key).
-7. For `llmChat` without data saving, select rules in `memory_rule_ids` on the section.
+7. For `llmChat`, select rules in `memory_rule_ids` on the section (every answered message; chat forms without data saving).
 8. Load memory explicitly through `data_config` in prompts or content (see above).
 9. Use the dedicated memory page tabs to:
    - manage rules

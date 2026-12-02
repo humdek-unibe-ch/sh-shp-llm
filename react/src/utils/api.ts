@@ -65,6 +65,40 @@ export function csrfHeaders(): Record<string, string> {
 }
 
 // ============================================================================
+// LLM UNAVAILABLE MESSAGE
+// ============================================================================
+
+let llmErrorMessage = 'Oops, something went wrong. Please try again later.';
+
+/**
+ * Remember the participant-facing text for a failed LLM request: the global
+ * `llm_error_message` of the LLM settings, in the participant's language
+ * (v1.12.0). Shown instead of technical text (HTTP status, network errors).
+ *
+ * @param text - Configured text; empty keeps the built-in default
+ */
+export function setLlmErrorMessage(text?: string | null): void {
+  if (typeof text === 'string' && text.trim() !== '') {
+    llmErrorMessage = text;
+  }
+}
+
+/** @returns The text shown when an LLM request fails */
+export function getLlmErrorMessage(): string {
+  return llmErrorMessage;
+}
+
+/** fetch() that turns a network failure (offline, timeout, aborted proxy) into the friendly text. */
+async function fetchOrFail(input: string, init: RequestInit): Promise<Response> {
+  try {
+    return await fetch(input, init);
+  } catch (e) {
+    console.warn('LLM request failed:', e);
+    throw new Error(llmErrorMessage);
+  }
+}
+
+// ============================================================================
 // API REQUEST HELPERS
 // ============================================================================
 
@@ -97,7 +131,7 @@ function buildUrl(action: string, extraParams: Record<string, string> = {}): str
 async function apiGet<T>(action: string, params: Record<string, string> = {}): Promise<T> {
   const url = buildUrl(action, params);
 
-  const response = await fetch(url, {
+  const response = await fetchOrFail(url, {
     method: 'GET',
     headers: {
       'Accept': 'application/json',
@@ -113,9 +147,9 @@ async function apiGet<T>(action: string, params: Record<string, string> = {}): P
   } catch (e) {
     // If we can't parse JSON, fall back to status-based error
     if (!response.ok) {
-      throw new Error(`HTTP ${response.status}: ${response.statusText}`);
+      throw new Error(llmErrorMessage);
     }
-    throw e;
+    throw new Error(llmErrorMessage);
   }
 
   if (!response.ok) {
@@ -124,7 +158,7 @@ async function apiGet<T>(action: string, params: Record<string, string> = {}): P
       throw new Error(data.error);
     }
     // Otherwise use the HTTP status
-    throw new Error(`HTTP ${response.status}: ${response.statusText}`);
+    throw new Error(llmErrorMessage);
   }
 
   return data;
@@ -138,7 +172,7 @@ async function apiGet<T>(action: string, params: Record<string, string> = {}): P
  * @returns Promise resolving to JSON response
  */
 async function apiPost<T>(formData: FormData): Promise<T> {
-  const response = await fetch(window.location.pathname, {
+  const response = await fetchOrFail(window.location.pathname, {
     method: 'POST',
     body: formData,
     headers: {
@@ -155,9 +189,9 @@ async function apiPost<T>(formData: FormData): Promise<T> {
   } catch (e) {
     // If we can't parse JSON, fall back to status-based error
     if (!response.ok) {
-      throw new Error(`HTTP ${response.status}: ${response.statusText}`);
+      throw new Error(llmErrorMessage);
     }
-    throw e;
+    throw new Error(llmErrorMessage);
   }
 
   if (!response.ok) {
@@ -166,7 +200,7 @@ async function apiPost<T>(formData: FormData): Promise<T> {
       throw new Error(data.error);
     }
     // Otherwise use the HTTP status
-    throw new Error(`HTTP ${response.status}: ${response.statusText}`);
+    throw new Error(llmErrorMessage);
   }
 
   return data;
@@ -204,6 +238,7 @@ export const configApi = {
     if (response.config.csrfToken) {
       setCsrfToken(response.config.csrfToken);
     }
+    setLlmErrorMessage(response.config.llmErrorMessage);
 
     return response.config;
   }
@@ -263,7 +298,7 @@ export function createConversationsApi(sectionId?: number) {
       }
       
       if (!response.conversation_id) {
-        throw new Error('No conversation ID returned');
+        throw new Error(llmErrorMessage);
       }
       
       return response.conversation_id;
@@ -326,7 +361,7 @@ export function createMessagesApi(sectionId?: number) {
       }
       
       if (!response.conversation || !response.messages) {
-        throw new Error('Invalid response format');
+        throw new Error(llmErrorMessage);
       }
       
       return {
@@ -1109,5 +1144,5 @@ export function handleApiError(error: unknown): string {
     }
   }
   
-  return 'An unexpected error occurred';
+  return llmErrorMessage;
 }

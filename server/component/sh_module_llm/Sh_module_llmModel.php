@@ -112,6 +112,13 @@ class Sh_module_llmModel extends BaseModel
                         'Markdown message shown to the participant when danger is detected, per language. A section can replace it in its own field.'),
                 ],
             ],
+            'messages' => [
+                'label' => 'Participant Messages',
+                'fields' => [
+                    $this->buildTranslatedField('llm_error_message', 'text', 'LLM Unavailable Message',
+                        'Shown to participants, per language, when the LLM cannot answer (timeout, connection or provider error, no valid answer) in every LLM chat, interview, feedback and agentic chat. Technical details stay in the server log. Empty = built-in default.'),
+                ],
+            ],
             'audit' => [
                 'label' => 'Request Audit',
                 'fields' => [
@@ -179,7 +186,7 @@ class Sh_module_llmModel extends BaseModel
                 continue;
             }
 
-            if ($name === 'danger_blocked_message') {
+            if ($name === 'danger_blocked_message' || $name === 'llm_error_message') {
                 $known = array_column($this->getLanguages(), 'id');
                 if (!is_array($raw)) {
                     $errors[$name] = ['Send one text per language.'];

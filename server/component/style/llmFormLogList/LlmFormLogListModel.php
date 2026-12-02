@@ -7,6 +7,7 @@
 require_once __DIR__ . "/../../../../../../component/style/formUserInputLogList/FormUserInputLogListModel.php";
 require_once __DIR__ . "/../../../service/LlmService.php";
 require_once __DIR__ . "/../../../service/LlmLanguageUtility.php";
+require_once __DIR__ . "/../../../service/LlmErrorReporter.php";
 
 /**
  * Model for the llmFormLogList interview style.
@@ -572,6 +573,11 @@ class LlmFormLogListModel extends FormUserInputLogListModel
         if ($language === 'de' && self::isSwissLocale()) {
             $labels = str_replace('ß', 'ss', $labels);
         }
+        // The coach could not answer / unexpected failure: the global LLM
+        // unavailable message (v1.12.0); llm_interview_labels can still override.
+        $unavailable = LlmErrorReporter::userMessage($this->db);
+        $labels['errorGeneric'] = $unavailable;
+        $labels['errorBusy'] = $unavailable;
         $custom = $this->get_db_field('llm_interview_labels', '');
         if (!is_array($custom)) {
             $custom = json_decode((string)$custom, true);
@@ -1017,8 +1023,10 @@ class LlmFormLogListModel extends FormUserInputLogListModel
             // that is not a form field); explicit entries override them.
             $this->entry_record = array_merge($this->context_entry, $interp_entry);
         }
+        // Plain prompt text, not JSON: type markdown keeps real line breaks in
+        // multi-line values (e.g. memory_text) instead of a literal "\n".
         $resolved = $this->calc_dynamic_values(
-            array('name' => 'llm_interview_context', 'content' => $template),
+            array('name' => 'llm_interview_context', 'type' => 'markdown', 'content' => $template),
             $this->resolvedDataConfig()
         );
         $this->entry_record = $previous;

@@ -139,6 +139,9 @@ export const LlmFormPanel: React.FC<LlmFormPanelProps> = ({ config, formContaine
     disabledElementsRef.current = [];
   }, [formContainer]);
 
+  // Shown whenever no feedback could be generated (v1.12.0)
+  const unavailableMessage = config.llmErrorMessage || 'Oops, something went wrong. Please try again later.';
+
   const runLockedRequest = useCallback(async (showSpinner: boolean, task: () => Promise<void>) => {
     if (requestInFlightRef.current) return;
     requestInFlightRef.current = true;
@@ -162,10 +165,10 @@ export const LlmFormPanel: React.FC<LlmFormPanelProps> = ({ config, formContaine
     const response = await fetch(url, { method: 'POST', body: data, headers });
     const contentType = response.headers.get('content-type') || '';
     if (!contentType.includes('application/json')) {
-      return { success: false, error: 'Server returned an unexpected response', llm_result: '', llm_meta: {} as LlmResultMeta };
+      return { success: false, error: unavailableMessage, llm_result: '', llm_meta: {} as LlmResultMeta };
     }
     return response.json();
-  }, [config.csrfToken]);
+  }, [config.csrfToken, unavailableMessage]);
 
   const updateResultFromResponse = useCallback((data: LlmFormResult, fallbackError: string) => {
     if (data?.llm_meta?.record_id !== undefined && data.llm_meta.record_id !== null) {
@@ -177,10 +180,14 @@ export const LlmFormPanel: React.FC<LlmFormPanelProps> = ({ config, formContaine
       setFreshResponse(true);
       return;
     }
-    if (config.llmShowErrors) {
-      setError(data.error || fallbackError);
+    if (data.form_errors) {
+      if (config.llmShowErrors) setError(data.error || fallbackError);
+      return;
     }
-  }, [config.llmShowErrors]);
+    // No feedback: the participant is always told (v1.12.0). Authors with
+    // llm_show_errors see the server text; otherwise the LLM unavailable message.
+    setError(config.llmShowErrors ? (data.error || unavailableMessage) : unavailableMessage);
+  }, [config.llmShowErrors, unavailableMessage]);
 
   const submitFormWithLlm = useCallback(async (form: HTMLFormElement) => {
     if (form.dataset.llmSubmitting === '1') return;
@@ -219,15 +226,14 @@ export const LlmFormPanel: React.FC<LlmFormPanelProps> = ({ config, formContaine
           }
           updateResultFromResponse(data, 'LLM generation failed');
         } catch (err: unknown) {
-          if (config.llmShowErrors) {
-            setError(err instanceof Error ? err.message : 'Network error');
-          }
+          console.warn('LLM form request failed:', err);
+          setError(unavailableMessage);
         }
       });
     } finally {
       delete form.dataset.llmSubmitting;
     }
-  }, [config.llmShowErrors, formContainer, isManualMode, postForm, runLockedRequest, updateResultFromResponse]);
+  }, [config.llmShowErrors, formContainer, isManualMode, postForm, runLockedRequest, updateResultFromResponse, unavailableMessage]);
 
   const triggerLlmAction = useCallback(async (action: 'retry' | 'regenerate') => {
     await runLockedRequest(true, async () => {
@@ -243,12 +249,11 @@ export const LlmFormPanel: React.FC<LlmFormPanelProps> = ({ config, formContaine
           action === 'retry' ? 'Retry failed' : 'Regeneration failed'
         );
       } catch (err: unknown) {
-        if (config.llmShowErrors) {
-          setError(err instanceof Error ? err.message : 'Network error');
-        }
+        console.warn('LLM form request failed:', err);
+        setError(unavailableMessage);
       }
     });
-  }, [config.llmShowErrors, config.sectionId, postForm, runLockedRequest, updateResultFromResponse]);
+  }, [config.sectionId, postForm, runLockedRequest, updateResultFromResponse, unavailableMessage]);
 
   const handleGenerateFeedback = useCallback(async () => {
     if (!feedbackButtonEnabled) {
@@ -274,12 +279,11 @@ export const LlmFormPanel: React.FC<LlmFormPanelProps> = ({ config, formContaine
         const data = await postForm(form.action || window.location.href, formData);
         updateResultFromResponse(data, 'Feedback generation failed');
       } catch (err: unknown) {
-        if (config.llmShowErrors) {
-          setError(err instanceof Error ? err.message : 'Network error');
-        }
+        console.warn('LLM form request failed:', err);
+        setError(unavailableMessage);
       }
     });
-  }, [config.llmShowErrors, config.sectionId, feedbackButtonEnabled, formContainer, postForm, runLockedRequest, updateResultFromResponse]);
+  }, [config.llmShowErrors, config.sectionId, feedbackButtonEnabled, formContainer, postForm, runLockedRequest, updateResultFromResponse, unavailableMessage]);
 
   const submitFormRef = useRef(submitFormWithLlm);
   submitFormRef.current = submitFormWithLlm;

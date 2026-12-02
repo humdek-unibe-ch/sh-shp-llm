@@ -25,6 +25,9 @@ class LlmErrorReporter
     /** What clients are shown instead of exception text. */
     const GENERIC_MESSAGE = 'Something went wrong. Please try again.';
 
+    /** What a participant sees when the LLM is unavailable and `llm_error_message` is empty. */
+    const DEFAULT_USER_MESSAGE = 'Oops, something went wrong. Please try again later.';
+
     /** Longest exception message written to the log. */
     const MAX_LOGGED_MESSAGE = 300;
 
@@ -52,6 +55,43 @@ class LlmErrorReporter
     {
         self::log($context, $e, $conversation_id);
         return self::GENERIC_MESSAGE;
+    }
+
+    /**
+     * The text a participant sees when an LLM request fails (provider down,
+     * timeout, provider error, no valid answer, unexpected error): the
+     * per-language `llm_error_message` of the LLM settings page in the
+     * participant's language (default language as fallback), else
+     * DEFAULT_USER_MESSAGE. Never technical detail (v1.12.0).
+     *
+     * @param object|null $db PageDb; without it the default text is returned
+     * @return string
+     */
+    public static function userMessage($db = null)
+    {
+        static $cache = array();
+        if (!is_object($db)) {
+            return self::DEFAULT_USER_MESSAGE;
+        }
+        $language = isset($_SESSION['user_language']) ? (string)$_SESSION['user_language'] : '';
+        if (isset($cache[$language])) {
+            return $cache[$language];
+        }
+        $text = '';
+        try {
+            $page = $db->query_db_first('SELECT id FROM pages WHERE keyword = ?', array(PAGE_LLM_CONFIG));
+            if ($page) {
+                $default_language = $db->get_default_language();
+                $fields = $db->query_db_first(
+                    'CALL get_page_fields(?, ?, ?, ?, ?)',
+                    array($page['id'], $language !== '' ? $language : $default_language, $default_language, '', '')
+                );
+                $text = trim(html_entity_decode((string)($fields['llm_error_message'] ?? ''), ENT_QUOTES | ENT_HTML401, 'UTF-8'));
+            }
+        } catch (Throwable $e) {
+            self::log('Reading llm_error_message', $e);
+        }
+        return $cache[$language] = ($text !== '' ? $text : self::DEFAULT_USER_MESSAGE);
     }
 
     /**

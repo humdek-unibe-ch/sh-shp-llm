@@ -419,6 +419,8 @@ export interface LlmChatConfig {
   submitButtonLabel: string;
   /** Error message for empty message */
   emptyMessageError: string;
+  /** Global LLM unavailable message (LLM settings, participant language; v1.12.0) */
+  llmErrorMessage?: string;
   /** Default chat title */
   defaultChatTitle: string;
   /** Delete button title/tooltip */

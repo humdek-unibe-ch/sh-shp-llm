@@ -8,6 +8,7 @@ require_once __DIR__ . "/../../../../../../component/style/formUserInput/FormUse
 require_once __DIR__ . "/../../../service/LlmLanguageUtility.php";
 require_once __DIR__ . "/../../../service/LlmService.php";
 require_once __DIR__ . "/../../../service/LlmCsrfService.php";
+require_once __DIR__ . "/../../../service/LlmErrorReporter.php";
 
 /**
  * Model for LLM form styles (llmFormRecord and llmFormLog).
@@ -481,6 +482,8 @@ class LlmFormModel extends FormUserInputModel
             'llmResultCss' => $this->getLlmResultCss(),
             'llmResultCssMobile' => $this->getLlmResultCssMobile(),
             'llmShowErrors' => $this->isShowErrors(),
+            // Global LLM unavailable message, participant language (v1.12.0)
+            'llmErrorMessage' => LlmErrorReporter::userMessage($this->db),
             'llmRetryEnabled' => $this->isRetryEnabled(),
             'llmRetryLabel' => $this->getRetryLabel(),
             'llmRegenerateEnabled' => $this->isRegenerateEnabled(),

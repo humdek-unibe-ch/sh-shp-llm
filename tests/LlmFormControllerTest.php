@@ -350,11 +350,34 @@ class TUserInput
     }
 }
 
+if (!defined('PAGE_LLM_CONFIG')) {
+    define('PAGE_LLM_CONFIG', 'sh_module_llm');
+}
+
+/** The LLM settings page with its llm_error_message: the database boundary only. */
+class TSettingsDb
+{
+    public function get_default_language() { return 2; }
+    public function query_db_first($sql, $args = array())
+    {
+        if (strpos($sql, 'FROM pages') !== false) return array('id' => 9);
+        if (strpos($sql, 'get_page_fields') !== false) {
+            return array('llm_error_message' => 'Ups, da lief etwas schief. Versuche es später nochmal.');
+        }
+        return false;
+    }
+}
+
 class TServices
 {
     public function get_user_input()
     {
         return $GLOBALS['T']['user_input'];
+    }
+
+    public function get_db()
+    {
+        return new TSettingsDb();
     }
 }
 
@@ -631,7 +654,7 @@ $secret = '401 Unauthorized: invalid api key sk-SECRET-123 at /var/www/private/p
 $r = run_controller(array('__llm_action' => 'regenerate', 'section_id' => '12', '__record_id' => '7'), 42, array('api_error' => $secret));
 $encoded = json_encode($r['json']);
 check('provider failure: no success, nothing saved', $r['json']['success'] === false && count($r['saved']) === 0);
-check('provider failure: generic participant text', $r['json']['error'] === 'The assistant could not generate a response. Please try again.');
+check('provider failure: the configured LLM unavailable message', $r['json']['error'] === 'Ups, da lief etwas schief. Versuche es später nochmal.');
 check('provider failure: no key or path anywhere in the response', strpos($encoded, 'sk-SECRET') === false && strpos($encoded, '/var/www') === false);
 check('provider failure: the meta carries the same generic text', $r['json']['llm_meta']['error'] === $r['json']['error']);
 

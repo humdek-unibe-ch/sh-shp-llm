@@ -2162,11 +2162,18 @@ class LlmHooks extends BaseHooks
                 return $res;
             }
 
-            $new_name = (string)($args['original_parameters'][0] ?? '');
+            // The hook arguments are keyed by parameter name (core Hooks.php):
+            // ProfileModel::change_user_name($name)
+            $new_name = (string)($args['name'] ?? '');
 
             $trigger_service = new LlmMemoryTriggerService($this->services, $config_service);
             $normalized = $trigger_service->normalizeProfileNamePayload($user_id, $old_name, $new_name);
-            $trigger_service->dispatchMemoryUpdate($normalized);
+            // The rules with the source "Profile name change" run as a scheduled
+            // job, listed under Scheduled Jobs like the rules of a form (v1.12.0).
+            $rule_ids = array_map(function ($rule) {
+                return (int)$rule['id'];
+            }, $trigger_service->findRulesForPayload($normalized));
+            $trigger_service->scheduleRuleJob($rule_ids, $normalized, true, 'LLM Memory Update (profile name change)');
         } catch (Exception $e) {
             LlmErrorReporter::log('Memory profile name change trigger', $e);
         }

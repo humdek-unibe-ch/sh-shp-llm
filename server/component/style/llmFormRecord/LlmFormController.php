@@ -620,15 +620,16 @@ class LlmFormController extends FormUserInputController
                 'success' => !empty($content),
                 'llm_result' => $content,
                 'llm_meta' => $meta,
-                'error' => empty($content) ? 'LLM returned an empty response' : null,
+                'error' => empty($content) ? LlmErrorReporter::userMessage($model->get_services()->get_db()) : null,
             ];
         } catch (\Exception $e) {
             LlmErrorReporter::log('Form LLM call', $e);
             // The rate-limit text is meant for the participant; provider/DB/internal
-            // messages stay in the server log.
+            // messages stay in the server log, the participant gets the global
+            // LLM unavailable message (v1.12.0).
             $participant_error = $e instanceof LlmRateLimitException
                 ? $e->getMessage()
-                : 'The assistant could not generate a response. Please try again.';
+                : LlmErrorReporter::userMessage($model->get_services()->get_db());
             return [
                 'success' => false,
                 'llm_result' => '',

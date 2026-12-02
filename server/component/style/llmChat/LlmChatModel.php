@@ -9,6 +9,7 @@ require_once __DIR__ . "/../../../service/LlmService.php";
 require_once __DIR__ . "/../../../service/LlmCsrfService.php";
 require_once __DIR__ . "/../../../service/LlmLanguageUtility.php";
 require_once __DIR__ . "/../../../service/LlmSafetyConfigService.php";
+require_once __DIR__ . "/../../../service/LlmErrorReporter.php";
 require_once __DIR__ . "/../../../service/prompt/LlmPromptAssetLoader.php";
 require_once __DIR__ . "/../../../service/trace/LlmPromptVersionLinker.php";
 
@@ -453,7 +454,8 @@ class LlmChatModel extends StyleModel
      */
     public function getFloatingShortcutsHideDelay()
     {
-        $raw = $this->get_db_field('floating_shortcuts_hide_delay', '2');
+        // A text field since v1.12.0 (decimals); accept a decimal comma too
+        $raw = str_replace(',', '.', trim((string)$this->get_db_field('floating_shortcuts_hide_delay', '2')));
         if (!is_numeric($raw)) {
             return 2.0;
         }
@@ -705,6 +707,8 @@ class LlmChatModel extends StyleModel
             'clearButtonLabel' => $f('clear_button_label', 'Clear'),
             'submitButtonLabel' => $f('submit_button_label', LLM_DEFAULT_SUBMIT_LABEL),
             'emptyMessageError' => $f('empty_message_error', 'Please enter a message'),
+            // Global LLM unavailable message, participant language (v1.12.0)
+            'llmErrorMessage' => LlmErrorReporter::userMessage($this->db),
             'defaultChatTitle' => $f('default_chat_title', 'AI Chat'),
             'deleteButtonTitle' => $f('delete_button_title', 'Delete conversation'),
             'conversationTitlePlaceholder' => $f('conversation_title_placeholder', 'Enter conversation title (optional)'),

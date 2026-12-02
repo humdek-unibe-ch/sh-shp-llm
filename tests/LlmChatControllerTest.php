@@ -247,14 +247,10 @@ foreach (array(
     sandbox_write($plugin_server . '/service/' . $class . '.php', "<?php\nclass $class\n{\n    public function __construct($args)\n    {\n    }\n}\n");
 }
 
-// The real notice text is covered by tests/LlmResponseServiceSafetyTest.php. A sentinel here proves
-// the controller hands out the constant instead of a copy of the text.
 sandbox_write($plugin_server . '/service/LlmResponseService.php', <<<'PHP'
 <?php
 class LlmResponseService
 {
-    const NO_ANSWER_NOTICE = 'stand-in notice';
-
     public function __construct($model, $services)
     {
     }
@@ -395,11 +391,30 @@ class ChatFakeRouter
     }
 }
 
+// The LLM settings page holds llm_error_message (per language); the database is the boundary.
+const CHAT_CONFIGURED_ERROR = 'Ups, da lief etwas schief. Versuche es später nochmal.';
+
+class ChatFakeDb
+{
+    public function get_default_language() { return 2; }
+    public function query_db_first($sql, $args = array())
+    {
+        if (strpos($sql, 'FROM pages') !== false) return array('id' => 9);
+        if (strpos($sql, 'get_page_fields') !== false) return array('llm_error_message' => CHAT_CONFIGURED_ERROR);
+        return false;
+    }
+}
+
 class ChatFakeServices
 {
     public function get_router()
     {
         return new ChatFakeRouter();
+    }
+
+    public function get_db()
+    {
+        return new ChatFakeDb();
     }
 }
 
@@ -633,7 +648,7 @@ check('a conversation that is not blocked goes on to the rate limit', $r['events
 
 $r = run_chat('POST', $msg, array('blocked' => 'throw'));
 check('"could not check" stops the request with a generic 500', $r['status'] === 500
-    && $r['data'] === array('error' => 'Something went wrong. Please try again.'));
+    && $r['data'] === array('error' => CHAT_CONFIGURED_ERROR));
 check('...before the rate limit or the model are reached (fails closed)', $r['events'] === array('blocked_check'));
 check('...without the internal error text in the answer', strpos(json_encode($r['data']), 'secret-host') === false);
 check('...with the real reason in the server log', strpos(file_get_contents($error_log), 'database down at secret-host.internal') !== false);
@@ -687,7 +702,8 @@ check('...while a conversation that is not blocked goes on (here: no messages)',
  * What a participant is told when a request fails
  * ========================================================================= */
 
-$generic = array('error' => 'Something went wrong. Please try again.');
+// Provider / unexpected failures: the configured LLM unavailable message (v1.12.0)
+$generic = array('error' => CHAT_CONFIGURED_ERROR);
 
 $r = run_chat('POST', $msg, array());
 check('a rate limit is answered 429 with its own text', $r['status'] === 429 && $r['data'] === array('error' => 'Too many requests'));
@@ -738,11 +754,11 @@ $provider_down = $build(
     null,
     array('valid' => false, 'raw_response' => null, 'error' => 'upstream: key sk-1234 rejected by secret-host.internal')
 );
-check('a provider failure carries the fixed notice', $provider_down['notice'] === LlmResponseService::NO_ANSWER_NOTICE);
+check('a provider failure carries the configured LLM unavailable message', $provider_down['notice'] === CHAT_CONFIGURED_ERROR);
 check('...and no technical reason', strpos(json_encode($provider_down), 'secret-host') === false
     && strpos(json_encode($provider_down), 'sk-1234') === false);
 check('...and nothing but the notice: message is the notice, no structured block, no service text',
-    $provider_down['message'] === LlmResponseService::NO_ANSWER_NOTICE
+    $provider_down['message'] === CHAT_CONFIGURED_ERROR
     && !array_key_exists('structured', $provider_down)
     && strpos(json_encode($provider_down), 'generic text from the service') === false);
 
@@ -751,11 +767,11 @@ $never_valid = $build(
     array('content' => 'raw model text', 'logged_message_id' => 12),
     array('valid' => false, 'raw_response' => array('content' => 'raw model text', 'logged_message_id' => 12))
 );
-check('a reply that never passed the schema carries the fixed notice', $never_valid['notice'] === LlmResponseService::NO_ANSWER_NOTICE);
+check('a reply that never passed the schema carries the configured LLM unavailable message', $never_valid['notice'] === CHAT_CONFIGURED_ERROR);
 check('...and its log row stays unvalidated, so the participant list does not show it',
     $GLOBALS['T']['updates'] === array(array(12, array('is_validated' => 0))));
 check('...and nothing but the notice: neither the raw reply nor the extracted text is returned',
-    $never_valid['message'] === LlmResponseService::NO_ANSWER_NOTICE
+    $never_valid['message'] === CHAT_CONFIGURED_ERROR
     && !array_key_exists('structured', $never_valid)
     && strpos(json_encode($never_valid), 'raw model text') === false
     && strpos(json_encode($never_valid), 'extracted text') === false);
@@ -774,8 +790,8 @@ $never_valid_flagged = $build(
 check('a danger flag the model produced survives a failed turn, and the safety check still runs',
     $never_valid_flagged['safety'] === $flagged && in_array('safety_detection', $GLOBALS['T']['events'], true));
 check('...while the answer still holds only the notice',
-    $never_valid_flagged['message'] === LlmResponseService::NO_ANSWER_NOTICE
-    && $never_valid_flagged['notice'] === LlmResponseService::NO_ANSWER_NOTICE
+    $never_valid_flagged['message'] === CHAT_CONFIGURED_ERROR
+    && $never_valid_flagged['notice'] === CHAT_CONFIGURED_ERROR
     && !array_key_exists('structured', $never_valid_flagged)
     && strpos(json_encode($never_valid_flagged), 'raw model text') === false);
 

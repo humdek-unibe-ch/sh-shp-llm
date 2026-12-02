@@ -21,6 +21,8 @@ export interface LlmFormConfig {
   llmResultCss: string;
   llmResultCssMobile: string;
   llmShowErrors: boolean;
+  /** Global LLM unavailable message (LLM settings, participant language; v1.12.0) */
+  llmErrorMessage?: string;
   llmRetryEnabled: boolean;
   llmRetryLabel: string;
   llmRegenerateEnabled: boolean;

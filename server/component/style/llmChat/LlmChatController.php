@@ -416,7 +416,8 @@ class LlmChatController extends BaseController
                 $this->file_upload_service->updateFileNamesWithMessageId($user_id, $section_id, $conversation_id, $message_id, $uploaded_files);
             }
 
-            $this->sendLlmRequestAndRespond($conversation_id, $conv['is_new']);
+            // A typed message also runs the section's memory rules (v1.12.0)
+            $this->sendLlmRequestAndRespond($conversation_id, $conv['is_new'], $message);
 
         } catch (Exception $e) {
             $this->sendExceptionResponse($e);
@@ -564,8 +565,11 @@ class LlmChatController extends BaseController
      * 
      * @param int $conversation_id The conversation ID
      * @param bool $is_new_conversation Whether this is a new conversation
+     * @param string|null $memory_user_message The participant's typed message: once it is
+     *  answered, the section's memory rules run in the background (form submissions and
+     *  "continue" have their own trigger or none)
      */
-    private function sendLlmRequestAndRespond($conversation_id, $is_new_conversation)
+    private function sendLlmRequestAndRespond($conversation_id, $is_new_conversation, $memory_user_message = null)
     {
         // Single choke point for every model call: a blocked conversation never reaches the LLM
         if ($this->guardConversationBlocked($conversation_id)) {
@@ -632,6 +636,15 @@ class LlmChatController extends BaseController
             $context_messages
         );
 
+        if ($memory_user_message !== null && $result['valid'] && isset($parsed['data'])) {
+            $this->scheduleChatMessageMemory(
+                $memory_user_message,
+                $this->response_service->toMarkdown($parsed['data']),
+                $conversation_id,
+                $response['logged_message_id'] ?? ($result['raw_response']['logged_message_id'] ?? null)
+            );
+        }
+
         $this->sendJsonResponse($response_data);
     }
 
@@ -688,8 +701,9 @@ class LlmChatController extends BaseController
         // reply nor the technical reason (no `structured` block either). Both stay
         // in the unvalidated log row (admin console only).
         if (!$result['valid']) {
-            $response_data['message'] = LlmResponseService::NO_ANSWER_NOTICE;
-            $response_data['notice'] = LlmResponseService::NO_ANSWER_NOTICE;
+            $notice = LlmErrorReporter::userMessage($this->model->get_services()->get_db());
+            $response_data['message'] = $notice;
+            $response_data['notice'] = $notice;
         }
 
         if ($parsed['valid'] && isset($parsed['data'])) {
@@ -1459,7 +1473,8 @@ class LlmChatController extends BaseController
         } elseif ($e instanceof LlmException && !($e instanceof LlmApiException) && $e->getCode() === 404) {
             $this->sendJsonResponse(['error' => $e->getMessage()], 404);
         } else {
-            $this->sendJsonResponse(['error' => LlmErrorReporter::report('Chat ' . ($this->current_action ?? 'request'), $e)], 500);
+            LlmErrorReporter::log('Chat ' . ($this->current_action ?? 'request'), $e);
+            $this->sendJsonResponse(['error' => LlmErrorReporter::userMessage($this->model->get_services()->get_db())], 500);
         }
     }
 
@@ -1516,6 +1531,53 @@ class LlmChatController extends BaseController
             );
         } catch (Exception $e) {
             LlmErrorReporter::log('Memory dispatch for a chat form', $e);
+        }
+    }
+
+    /**
+     * Run the section's memory rules (memory_rule_ids) in the background after an
+     * answered chat message (v1.12.0), e.g. "call me Stefan". A scheduled job (listed
+     * under Scheduled Jobs) gets the exchange as source `llm_chat_message`; each rule
+     * decides what is worth keeping. The reply is not delayed: the job starts a
+     * detached worker. Guests share one account and get no memory.
+     *
+     * @param string $user_message The participant's message
+     * @param string $assistant_text The answer the participant sees
+     * @param int $conversation_id
+     * @param int|null $message_id Logged assistant message (makes the event unique)
+     */
+    private function scheduleChatMessageMemory($user_message, $assistant_text, $conversation_id, $message_id)
+    {
+        try {
+            $user_id = (int)$this->model->getUserId();
+            $rule_ids = $this->model->getMemoryRuleIds();
+            if ($user_id <= 0 || empty($rule_ids) || $this->llm_service->isGuestUser($user_id)) {
+                return;
+            }
+            require_once __DIR__ . "/../../../service/LlmMemoryConfigService.php";
+            require_once __DIR__ . "/../../../service/LlmMemoryTriggerService.php";
+
+            $config_service = new LlmMemoryConfigService($this->services);
+            if (!$config_service->isMemoryEnabled()) {
+                return;
+            }
+            $section_id = (int)$this->model->getSectionId();
+            $trigger_service = new LlmMemoryTriggerService($this->services, $config_service);
+            $normalized = $trigger_service->normalizeSourcePayload(
+                LLM_MEMORY_SOURCE_LLM_CHAT_MESSAGE,
+                array('section_id' => $section_id, 'conversation_id' => (int)$conversation_id, 'message_id' => (int)$message_id),
+                array('user_message' => (string)$user_message, 'assistant_message' => (string)$assistant_text),
+                $user_id,
+                "Participant: " . $user_message . "\n\nAssistant: " . $assistant_text
+            );
+            $trigger_service->scheduleRuleJob(
+                $rule_ids,
+                $normalized,
+                true,
+                'LLM Memory Update (chat message, section ' . $section_id . ')'
+            );
+        } catch (Exception $e) {
+            LlmErrorReporter::log('Memory dispatch for a chat message', $e);
         }
     }
 
