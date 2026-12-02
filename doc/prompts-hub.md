@@ -103,6 +103,51 @@ version a request used (`llmTracePromptVersions`).
 Leaving a prompt with unsaved text (closing, opening another, reloading the page) asks first
 ("Discard unsaved changes?").
 
+### Structure, last use and titles (v1.12.0)
+
+For CMS prompt fields (`style_field`), the hub adds three authoring aids. Nothing here resolves
+participant data: the view is the **template and settings** of the section, not a filled request.
+
+**Titles.** A CMS prompt row is titled `<section name> · <field label>` (for example
+"WOOP coach · Interview context"). Field labels come from a fixed map (`conversation_context` →
+"Chat context", `llm_interview_context` → "Interview context", `llm_context` → "Feedback prompt",
+…); an unknown field uses its humanized name. There is no editable title field.
+
+**Last used.** On the detail of a prompt that has registry versions, *Last used* is the newest
+**participant** request that used any version of this prompt (this language), from the request
+traces. Prompt Lab conversations (title starts with `[Prompt Lab]`) are excluded. When the viewer
+may open the LLM admin console (`moduleLlmAdminConsole`, select), a link opens that conversation
+(*API Request Payload*). Otherwise the time is shown without a link. Prompts never used by a
+participant, and prompts without versions (system, persona), show "Never used by a participant" /
+no *Last used* line.
+
+**Structure tab.** Next to **Prompt**, CMS fields get a **Structure** tab (disabled while the
+editor has unsaved text). It shows how the author prompt is wrapped when a participant request is
+sent, in send order:
+
+- **Blocks** — each layer the builder emits: built-in system prompts, the author prompt, settings-
+  dependent blocks, and runtime blocks. Status is *included*, *skipped* (a setting left it out,
+  with the reason) or *conditional* (only left out in this empty-draft preview). The author block
+  is the **raw template** of this language (`isThisPrompt`), never the admin's interpolated text.
+  Runtime blocks are labelled, not filled. The feedback forms' *Form answers* block says which answers
+  are sent: only those of fields the feedback prompt uses as `{{name}}` (none → an empty user message). Each block lists its built-in assets (openable in the
+  hub; **Back** in the header then returns to this Structure tab) and the settings that control it.
+- **Full template** — the included system blocks joined as one system message would be, then a
+  short list of the messages that follow.
+- **Placeholder check** — every `{{name}}` in the author template, with its source
+  (`form_field`, `url_param`, `data_config`, `global`) or *unmapped* ("sent as raw text unless a
+  parent loop provides it"). That is why a real request can still contain a literal
+  `{{memory_text}}`: the name is not mapped in the section's configuration.
+- **Language note** — the language rule is shown for the **current admin's UI language**;
+  participants get it in theirs.
+- **Supported styles** — `llmChat` (`conversation_context`), `llmFormLogList`
+  (`llm_interview_context`), `llmFormRecord` / `llmFormLog` (`llm_context`). Agentic chat prompts
+  are built by the external agent backend and answer "not supported". Other slots say the same
+  until a structure view exists.
+
+The structure uses a new empty draft and a placeholder participant message; it never calls the
+LLM and never writes.
+
 ### Versions, compare and restore
 
 - **Versions** lists the versions of the prompt (number, author, date, note). **Compare with
@@ -175,7 +220,8 @@ field, `LlmCsrfService`).
 | Action | Parameters | Answer |
 |--------|------------|--------|
 | `list` | `q`, `sourceType`, `plugin`, `style`, `pageId`, `languageId`, `includeOrphaned`, `limit`, `offset` | `{rows, total, facets}` |
-| `get` | `key` | one row with `content`, `contentHash`, `activeVersionId`, `activeVersionNo`, `versions`, `editable`, `readOnlyReason`, `goToUrl` |
+| `get` | `key` | one row with `content`, `contentHash`, `activeVersionId`, `activeVersionNo`, `versions`, `editable`, `readOnlyReason`, `goToUrl`, and for versioned prompts `lastUsed` (`at`, `conversationId`, `url` or null) |
+| `structure` | `key` | how a CMS prompt is wrapped when sent (`supported`, `systemBlocks`, `additionalMessages`, `fullTemplate`, `placeholders`, `languageNote`, …); ACL like `get`; `404` when the prompt is not visible |
 | `get_version` | `key`, `version_id` | the text of one version, only if it belongs to that prompt |
 | `save` | `key`, `content`, `change_note`, `expected_active_version_id`, `expected_content_hash` | `{ok, changed, row}` (`row` as in `get`) |
 | `save_all` | `items`: JSON list of `{key, content, change_note?, expected_active_version_id, expected_content_hash}`, the languages of one prompt (at most 20) | `{ok, changed, rows}`; all or none, a 409 names the language in `current.key` |
@@ -194,11 +240,14 @@ as `\n`.
 | File | Role |
 |------|------|
 | `server/component/moduleLlmPrompts/` | page component, model, view, controller, template (`#llm-prompts-root` with a JSON `data-config`) |
-| `server/service/LlmPromptCatalogService.php` | read side: collects the five sources, search, filters, facets, ACL per row, `parseKey()` |
+| `server/service/LlmPromptCatalogService.php` | read side: collects the five sources, search, filters, facets, ACL per row, `parseKey()`, titles, `lastUsed` |
+| `server/service/LlmPromptStructureService.php` | `structure` action: tagged builder layers → hub JSON; `LlmPromptPlaceholderAnalyzer` for `{{…}}` |
+| `server/service/LlmPromptLayers.php` | layer ids / labels; builders tag `_layer` / `_skipped`, stripped by `LlmSystemMessages::merge()` |
+| `server/service/LlmFormFeedbackPromptBuilder.php` | feedback form (`llmFormRecord` / `llmFormLog`) layers for send path and structure |
 | `server/service/LlmPromptHubSaveService.php` | write side: save and restore for the three editable sources, locking, conflict check, cache |
 | `server/service/exception/LlmPromptHubExceptions.php` | conflict, forbidden and not-found exceptions |
 | `server/service/LlmCmsLinkHelper.php` | the CMS section URL (new or old UI), shared with the Memory page |
-| `react/src/components/promptsHub/` | list, filters, detail panel, editor, conflict dialog; versions and diff dialogs are shared with the Prompt Lab (`components/prompts/`) |
+| `react/src/components/promptsHub/` | list, filters, detail panel (Prompt / Structure tabs, Last used), editor, conflict dialog; versions and diff dialogs are shared with the Prompt Lab (`components/prompts/`) |
 
 Rules the write side follows (enforced by `tests/LlmConventionsTest.php` where checkable):
 
@@ -221,6 +270,9 @@ statements follow the depth of the section tree and not the number of prompts.
 
 ```
 php tests/LlmPromptCatalogServiceTest.php
+php tests/LlmPromptStructureServiceTest.php
+php tests/LlmPromptPlaceholderAnalyzerTest.php
+php tests/LlmPromptLayersTest.php
 php tests/LlmPromptHubSaveServiceTest.php
 php tests/ModuleLlmPromptsControllerTest.php
 php tests/LlmPromptLabAccessServiceTest.php

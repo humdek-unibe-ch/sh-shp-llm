@@ -19,6 +19,24 @@ Work in progress. Not released.
 
 ### Added
 
+- **Prompts hub: structure view, last use and meaningful titles**
+  - CMS prompt rows are titled `<section name> · <field label>` (for example "WOOP coach · Interview
+    context"); field labels come from a fixed map, else the humanized field name.
+  - Detail shows *Last used*: the newest participant request of this prompt (Prompt Lab excluded),
+    with a link to that conversation when the user may open the LLM admin console.
+  - CMS prompts get a **Structure** tab (Blocks / Full template) and a placeholder check of every
+    `{{name}}` in the author template (`form_field`, `url_param`, `data_config`, `global`, or
+    unmapped — sent as raw text). Author blocks show the raw template; runtime blocks are labelled,
+    not filled. No participant data is resolved; no LLM call.
+  - Supported: `llmChat` (`conversation_context`), `llmFormLogList` (`llm_interview_context`),
+    `llmFormRecord` / `llmFormLog` (`llm_context`). Agentic chat is not assembled here.
+  - A built-in prompt opened from the Structure tab has a **Back** button that returns to the
+    Structure tab of the prompt it came from.
+  - Feedback forms: the *Form answers* block says which answers are sent: only those of fields the
+    feedback prompt uses as `{{name}}`. Without any, the user message is empty.
+  - For developers: builders tag layers (`LlmPromptLayers`, `_layer` / `_skipped`), stripped by
+    `LlmSystemMessages::merge()`; chat/interview expose `buildContextLayers()` / `buildTurnLayers()`;
+    feedback uses `LlmFormFeedbackPromptBuilder`; hub action `structure`. No migration.
 - **Friendly message when the LLM is unavailable:** a timeout, connection or provider error, or
   no valid answer shows one text, set per language under **LLM Settings > Participant Messages**
   (`llm_error_message`), in `llmChat` and its floating button, the form interview, the feedback of
