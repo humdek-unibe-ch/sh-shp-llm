@@ -79,6 +79,10 @@ class SqliteDb
         'CREATE TABLE llm_memory_rules (id INTEGER PRIMARY KEY, label TEXT, enabled INTEGER, updated_at TEXT)',
         'CREATE TABLE plugins (id INTEGER PRIMARY KEY, name TEXT, version TEXT)',
         'CREATE TABLE pages_fields_translation (id_pages INTEGER, id_fields INTEGER, id_languages INTEGER, content TEXT)',
+        'CREATE TABLE llmConversations (id INTEGER PRIMARY KEY, title TEXT)',
+        'CREATE TABLE llmMessages (id INTEGER PRIMARY KEY, id_llmConversations INTEGER)',
+        'CREATE TABLE llmRequestTraces (id INTEGER PRIMARY KEY, id_llmMessages INTEGER, created_at TEXT)',
+        'CREATE TABLE llmTracePromptVersions (id_llmRequestTraces INTEGER, id_llm_prompt_versions INTEGER)',
     );
 
     public $pdo;
@@ -263,19 +267,21 @@ function buildDb()
         array('id' => 1, 'keyword' => 'moduleLlmPrompts'),
         array('id' => 2, 'keyword' => 'moduleLlmScript'),
         array('id' => 3, 'keyword' => 'moduleLlmMemory'),
+        array('id' => 4, 'keyword' => 'moduleLlmAdminConsole'),
         array('id' => 10, 'keyword' => 'coaching'),
         array('id' => 11, 'keyword' => 'week2'),
         array('id' => 12, 'keyword' => 'secret'),
         array('id' => 13, 'keyword' => 'sh_module_llm_agentic_chat'),
     ));
 
-    // Page 10 shows 100, 103, 105, 106; page 11 shows 110 (parent of 101) and 106; page 12 shows 102.
+    // Page 10 shows 100, 103, 105, 106, 107; page 11 shows 110 (parent of 101) and 106; page 12 shows 102.
     // Section 104 is on no page.
     seed($pdo, 'pages_sections', array(
         array('id_pages' => 10, 'id_sections' => 100),
         array('id_pages' => 10, 'id_sections' => 103),
         array('id_pages' => 10, 'id_sections' => 105),
         array('id_pages' => 10, 'id_sections' => 106),
+        array('id_pages' => 10, 'id_sections' => 107),
         array('id_pages' => 11, 'id_sections' => 110),
         array('id_pages' => 11, 'id_sections' => 106),
         array('id_pages' => 12, 'id_sections' => 102),
@@ -299,6 +305,8 @@ function buildDb()
         array('id' => 104, 'name' => 'Detached', 'id_styles' => 1),
         array('id' => 105, 'name' => 'Custom', 'id_styles' => 3),
         array('id' => 106, 'name' => 'Shared', 'id_styles' => 1),
+        // No CMS name: the hub title is only the field label
+        array('id' => 107, 'name' => '', 'id_styles' => 1),
         array('id' => 110, 'name' => 'Week container', 'id_styles' => 1),
         array('id' => 300, 'name' => 'Cycle A', 'id_styles' => 1),
         array('id' => 301, 'name' => 'Cycle B', 'id_styles' => 1),
@@ -312,6 +320,8 @@ function buildDb()
         array('id' => 2, 'name' => 'therapy_summary_context', 'id_type' => 1),
         array('id' => 3, 'name' => 'title', 'id_type' => 2),
         array('id' => 4, 'name' => 'agentic_chat_personas', 'id_type' => 1),
+        // Not in FIELD_LABELS: title falls back to the humanized field name
+        array('id' => 5, 'name' => 'custom_lab_prompt', 'id_type' => 1),
     ));
     seed($pdo, 'languages', array(
         array('id' => 1, 'locale' => 'all'),
@@ -347,6 +357,10 @@ function buildDb()
         array('id_sections' => 101, 'id_fields' => 2, 'id_languages' => 2, 'id_genders' => 1, 'content' => '', 'meta' => null),
         // m: section on two pages
         array('id_sections' => 106, 'id_fields' => 1, 'id_languages' => 2, 'id_genders' => 1, 'content' => 'Shared prompt on two pages', 'meta' => null),
+        // n: section with an empty name (title = field label only)
+        array('id_sections' => 107, 'id_fields' => 1, 'id_languages' => 2, 'id_genders' => 1, 'content' => 'unnamed section prompt text', 'meta' => null),
+        // o: unknown llm_prompt field (humanized title)
+        array('id_sections' => 100, 'id_fields' => 5, 'id_languages' => 2, 'id_genders' => 1, 'content' => 'custom lab prompt text', 'meta' => null),
     ));
 
     seed($pdo, 'users', array(
@@ -405,6 +419,28 @@ function buildDb()
         array('id' => 121, 'id_llm_prompt_locales' => 12, 'version_no' => 9, 'template_raw' => 'Language two stream', 'change_note' => null, 'id_users_created' => 1, 'created_at' => '2026-11-10 12:00:00'),
     ));
 
+    // Traces for lastUsed: two participant uses of locale 1 (versions 90 then 91), plus a newer Prompt Lab run
+    seed($pdo, 'llmConversations', array(
+        array('id' => 201, 'title' => 'Participant coaching'),
+        array('id' => 202, 'title' => '[Prompt Lab] Section 100 conversation_context'),
+        array('id' => 203, 'title' => 'Later participant chat'),
+    ));
+    seed($pdo, 'llmMessages', array(
+        array('id' => 301, 'id_llmConversations' => 201),
+        array('id' => 302, 'id_llmConversations' => 202),
+        array('id' => 303, 'id_llmConversations' => 203),
+    ));
+    seed($pdo, 'llmRequestTraces', array(
+        array('id' => 401, 'id_llmMessages' => 301, 'created_at' => '2026-11-10 09:00:00'),
+        array('id' => 402, 'id_llmMessages' => 302, 'created_at' => '2026-12-01 18:00:00'),
+        array('id' => 403, 'id_llmMessages' => 303, 'created_at' => '2026-11-25 12:00:00'),
+    ));
+    seed($pdo, 'llmTracePromptVersions', array(
+        array('id_llmRequestTraces' => 401, 'id_llm_prompt_versions' => 90),
+        array('id_llmRequestTraces' => 402, 'id_llm_prompt_versions' => 91),
+        array('id_llmRequestTraces' => 403, 'id_llm_prompt_versions' => 91),
+    ));
+
     $needle_script = "needle at line one\n" . str_repeat("filler line without it\n", 20)
         . "second NEEDLE at line 22\n" . str_repeat("filler line without it\n", 20)
         . "third needle line 43\n" . str_repeat("filler line without it\n", 20)
@@ -428,7 +464,7 @@ function buildDb()
 
 function allAccess()
 {
-    return new FakeAcl(array(1, 2, 3, 10, 11, 12, 13), array(1, 2, 3, 10, 11, 12, 13));
+    return new FakeAcl(array(1, 2, 3, 4, 10, 11, 12, 13), array(1, 2, 3, 4, 10, 11, 12, 13));
 }
 
 /**
@@ -493,7 +529,11 @@ $row_keys = array_keys($lazy);
 sort($row_keys);
 sort($contract);
 check('a row carries exactly the contract fields (the list contract plus owner, slot, style, asset path, pages)', $row_keys === $contract);
-check('the title is the humanized field name', $lazy['title'] === 'Conversation context');
+check('the title is section name · field label', $lazy['title'] === 'Coach chat · Chat context');
+check('a section without a name shows only the field label',
+    $rows['style_field:107:conversation_context:2']['title'] === 'Chat context');
+check('an unknown field uses the humanized field name in the title',
+    $rows['style_field:100:custom_lab_prompt:2']['title'] === 'Coach chat · Custom lab prompt');
 check('the owner label names section, id and style', $lazy['ownerLabel'] === 'Coach chat (section 100, style llmChat)');
 check('the page label is the keyword of the first host page', $lazy['pageLabel'] === 'coaching');
 check('the content length counts characters', $lazy['contentLength'] === mb_strlen('You are a COACH 100% of the time_ and kind.'));
@@ -530,16 +570,24 @@ check('an unknown style is its own plugin label', $rows['style_field:105:convers
 
 // --- Search ---------------------------------------------------------------------------------------------
 
-$hits = $service->listPrompts(array('q' => 'coach'), $USER);
+$hits = $service->listPrompts(array('q' => 'COACH 100%'), $USER);
 check('search matches the content case-insensitively',
-    keysOf($hits) === array('style_field:100:conversation_context:2', 'style_field:100:conversation_context:3'));
-check('search is case-insensitive in the other direction', keysOf($service->listPrompts(array('q' => 'COACH'), $USER)) === keysOf($hits));
+    keysOf($hits) === array('style_field:100:conversation_context:3'));
+check('search is case-insensitive in the other direction', keysOf($service->listPrompts(array('q' => 'coach 100%'), $USER)) === keysOf($hits));
 $hit_rows = byKey($hits);
 check('a hit carries a snippet with its line number',
     count($hit_rows['style_field:100:conversation_context:3']['matches']) === 1
     && $hit_rows['style_field:100:conversation_context:3']['matches'][0]['line'] === 1
     && stripos($hit_rows['style_field:100:conversation_context:3']['matches'][0]['text'], 'coach') !== false);
 check('rows without a search have no matches', $lazy['matches'] === array());
+check('search by section name finds the prompt',
+    keysOf($service->listPrompts(array('q' => 'Weekly'), $USER)) === array('style_field:101:conversation_context:2'));
+// Section name "Coach chat" also matches content that contains "Coach"/"coach"
+$by_section = keysOf($service->listPrompts(array('q' => 'Coach chat'), $USER));
+check('search by full section name finds that section\'s prompts',
+    in_array('style_field:100:conversation_context:2', $by_section, true)
+    && in_array('style_field:100:conversation_context:3', $by_section, true)
+    && in_array('style_field:100:custom_lab_prompt:2', $by_section, true));
 
 $needle = byKey($service->listPrompts(array('q' => 'needle'), $USER));
 check('search finds scripts by their text', isset($needle['llm_script:12:script:1']) && count($needle) === 1);
@@ -706,7 +754,7 @@ check('the language facet of such an orphan shows the code, not the id', $ghost[
 
 check('a full-access user sees every live style field prompt', count(array_filter($all['rows'], function ($r) {
     return $r['sourceType'] === 'style_field';
-})) === 9);
+})) === 11);
 
 $only_coaching = catalog($db, new FakeAcl(array(1, 10), array()));
 $limited = byKey($only_coaching->listPrompts(array(), $USER));
@@ -904,9 +952,10 @@ $coaching_conv = array_values(array_filter($order, function ($key) {
         'style_field:106:conversation_context:2', 'style_field:100:conversation_context:3',
     ), true);
 }));
-check('rows on the same page with the same title sort by language, then key', $coaching_conv === array(
-    'style_field:100:conversation_context:1', 'style_field:100:conversation_context:2', 'style_field:105:conversation_context:2',
-    'style_field:106:conversation_context:2', 'style_field:100:conversation_context:3',
+// Same page ("coaching"): titles differ by section name, then language within one title
+check('rows on the same page sort by title, then language, then key', $coaching_conv === array(
+    'style_field:100:conversation_context:1', 'style_field:100:conversation_context:2', 'style_field:100:conversation_context:3',
+    'style_field:105:conversation_context:2', 'style_field:106:conversation_context:2',
 ));
 check('style rows sort by page label', array_search('style_field:100:conversation_context:2', $order, true) < array_search('style_field:102:conversation_context:2', $order, true)
     && array_search('style_field:102:conversation_context:2', $order, true) < array_search('style_field:101:conversation_context:2', $order, true));
@@ -927,7 +976,7 @@ check('facets list plugins, styles, languages and pages', $facets['plugins'] ===
     && $facets['languages'] === array(array('id' => 1, 'code' => 'all'), array('id' => 2, 'code' => 'de-CH'), array('id' => 3, 'code' => 'en-GB'))
     && $facets['pages'] === array(array('id' => 10, 'label' => 'coaching'), array('id' => 12, 'label' => 'secret'), array('id' => 11, 'label' => 'week2')));
 check('facets do not shrink with the other filters', $service->listPrompts(array('sourceType' => 'llm_script', 'style' => 'agenticChat', 'languageId' => '3'), $USER)['facets'] === $facets);
-check('facets follow the search text', $service->listPrompts(array('q' => 'coach'), $USER)['facets']['sourceTypes'] === array('style_field'));
+check('facets follow the search text', $service->listPrompts(array('q' => 'COACH 100%'), $USER)['facets']['sourceTypes'] === array('style_field'));
 check('facets only offer pages the user may select', catalog($db, new FakeAcl(array(1, 10), array()))->listPrompts(array(), $USER)['facets']['pages'] === array(array('id' => 10, 'label' => 'coaching')));
 
 // --- One prompt -------------------------------------------------------------------------------------------------------------------------
@@ -940,9 +989,30 @@ check('the detail lists the versions, newest first, without text', $detail['vers
     array('id' => 90, 'no' => 6, 'created_at' => '2026-11-01 10:00:00', 'author' => 'Bob', 'change_note' => 'first'),
 ));
 check('the detail of a style field carries its meta', $detail['meta'] === array('prompt' => array('pendingChangeNote' => 'x')));
-check('the detail has the same row fields as the list', $detail['activeVersionNo'] === 7 && $detail['editable'] === true && $detail['title'] === 'Conversation context');
+check('the detail has the same row fields as the list', $detail['activeVersionNo'] === 7 && $detail['editable'] === true && $detail['title'] === 'Coach chat · Chat context');
 $lazy_detail = $service->getPrompt('style_field:100:conversation_context:3', $USER);
 check('a prompt with no registry entry has no versions', $lazy_detail['versions'] === array() && $lazy_detail['activeVersionId'] === null && $lazy_detail['meta'] === null);
+
+// --- lastUsed on getPrompt (not on list) ---------------------------------------------------------------------------------
+
+check('list rows do not carry lastUsed', !array_key_exists('lastUsed', $lazy));
+check('lastUsed picks the newest participant trace and skips Prompt Lab',
+    $detail['lastUsed'] === array(
+        'at' => '2026-11-25 12:00:00',
+        'conversationId' => 203,
+        'url' => '/admin/moduleLlmAdminConsole?conversation=203',
+    ));
+$no_admin = catalog($db, new FakeAcl(array(1, 2, 3, 10, 11, 12, 13), array(1, 2, 3, 10, 11, 12, 13)))
+    ->getPrompt('style_field:100:conversation_context:2', $USER);
+check('lastUsed.url is null without admin-console select access',
+    $no_admin['lastUsed']['at'] === '2026-11-25 12:00:00'
+    && $no_admin['lastUsed']['conversationId'] === 203
+    && $no_admin['lastUsed']['url'] === null);
+$no_trace = $service->getPrompt('style_field:100:therapy_summary_context:2', $USER);
+check('a prompt with a stream but no participant trace has lastUsed null', $no_trace['lastUsed'] === null);
+check('a prompt with no registry stream has lastUsed null', $lazy_detail['lastUsed'] === null);
+$system_last = $service->getPrompt('system:0:core.memory.system:0', $USER);
+check('a system prompt has lastUsed null', $system_last['lastUsed'] === null);
 check('a key with leading zeros finds the same prompt, under its canonical key',
     $service->getPrompt('style_field:0100:conversation_context:002', $USER)['key'] === 'style_field:100:conversation_context:2');
 check('an unknown prompt is null', $service->getPrompt('style_field:100:conversation_context:9', $USER) === null

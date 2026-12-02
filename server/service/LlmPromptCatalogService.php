@@ -87,6 +87,20 @@ class LlmPromptCatalogService
         'therapistDashboard' => 'Therapy chat',
     );
 
+    /**
+     * Readable labels of the LLM prompt fields, for the titles of CMS prompt rows. A field that is not
+     * listed shows its humanized name.
+     */
+    const FIELD_LABELS = array(
+        'conversation_context' => 'Chat context',
+        'llm_interview_context' => 'Interview context',
+        'llm_context' => 'Feedback prompt',
+        'agentic_chat_context' => 'Agentic chat module',
+        'therapy_draft_context' => 'Therapy draft',
+        'therapy_summary_context' => 'Therapy summary',
+        'therapy_auto_start_context' => 'Therapy auto-start',
+    );
+
     /** @var object SelfHelp services container */
     private $services;
 
@@ -283,8 +297,52 @@ class LlmPromptCatalogService
             $row['meta'] = $this->decodeMeta($record['meta'] ?? null);
             $row['languages'] = $this->fieldLanguages($record['ownerId'], $record['slot']);
         }
+        $row['lastUsed'] = $this->lastUsed($record['stream'], (int)$user_id);
 
         return $row;
+    }
+
+    /**
+     * The newest request of a participant that used a version of this prompt (any version, this
+     * language): from the request traces (llmTracePromptVersions → llmRequestTraces → llmMessages →
+     * llmConversations). Prompt Lab runs are not participants and are skipped. The link opens the
+     * conversation in the LLM admin console, only for users who may open that page.
+     *
+     * @param array|null $stream The record's registry stream (null: the prompt has no versions)
+     * @param int $user_id
+     * @return array{at: string, conversationId: int, url: string|null}|null
+     */
+    private function lastUsed($stream, $user_id)
+    {
+        if ($stream === null) {
+            return null;
+        }
+        // Soft failure: lastUsed is enrichment only. A missing trace table (older
+        // fixture / mid-migration) must not break getPrompt() for editors.
+        $row = $this->db->query_db(
+            "SELECT t.created_at, m.id_llmConversations AS conversation_id
+             FROM llm_prompt_versions v
+             INNER JOIN llmTracePromptVersions tpv ON tpv.id_llm_prompt_versions = v.id
+             INNER JOIN llmRequestTraces t ON t.id = tpv.id_llmRequestTraces
+             INNER JOIN llmMessages m ON m.id = t.id_llmMessages
+             INNER JOIN llmConversations c ON c.id = m.id_llmConversations
+             WHERE v.id_llm_prompt_locales = :locale_id
+               AND (c.title IS NULL OR c.title NOT LIKE '[Prompt Lab]%')
+             ORDER BY t.id DESC
+             LIMIT 1",
+            array(':locale_id' => (int)$stream['locale_id'])
+        );
+        if (!is_array($row) || empty($row)) {
+            return null;
+        }
+        $conversation_id = (int)$row[0]['conversation_id'];
+        $url = null;
+        $admin_page = $this->pageId(LLM_ADMIN_PAGE_KEYWORD);
+        if ($admin_page > 0 && $this->allowed($admin_page, 'select', (int)$user_id)) {
+            $base = $this->services->get_router()->get_link_url(LLM_ADMIN_PAGE_KEYWORD);
+            $url = $base ? $base . '?conversation=' . $conversation_id : null;
+        }
+        return array('at' => (string)$row[0]['created_at'], 'conversationId' => $conversation_id, 'url' => $url);
     }
 
     /**
@@ -551,8 +609,11 @@ class LlmPromptCatalogService
             $params[':only_language'] = $only['languageId'];
         }
         if ($ctx['q'] !== '') {
-            $sql .= " AND sft.content LIKE :q ESCAPE '!'";
+            // Content and section name: a title is "section · field", so the name must not be
+            // dropped by the content LIKE prefilter.
+            $sql .= " AND (sft.content LIKE :q ESCAPE '!' OR s.name LIKE :q_name ESCAPE '!')";
             $params[':q'] = $this->likePattern($ctx['q']);
+            $params[':q_name'] = $this->likePattern($ctx['q']);
         }
 
         $found = $this->rows($sql, $params);
@@ -589,7 +650,7 @@ class LlmPromptCatalogService
 
             $editable = !$orphaned && $ctx['hub_update'] && $can_update;
             $style_name = (string)$r['style_name'];
-            $title = $this->humanize($field);
+            $title = $this->styleFieldTitle($r['section_name'], $field);
 
             $records[] = array(
                 'key' => self::buildKey(self::SOURCE_STYLE_FIELD, $section_id, $field, $language_id),
@@ -942,7 +1003,10 @@ class LlmPromptCatalogService
             $content = $stream['active_version_id'] !== null ? ($this->version_contents[$stream['active_version_id']] ?? '') : '';
             $is_style = $type === self::SOURCE_STYLE_FIELD;
             $entry_title = trim($this->clean($stream['entry_title']));
-            $title = $is_style ? $this->humanize($slot) : ($entry_title !== '' ? $entry_title : ($type === self::SOURCE_SCRIPT ? 'Script #' : 'Memory rule #') . $owner_id);
+            // Orphans have no section name left: style rows show the field label only.
+            $title = $is_style
+                ? $this->styleFieldTitle('', $slot)
+                : ($entry_title !== '' ? $entry_title : ($type === self::SOURCE_SCRIPT ? 'Script #' : 'Memory rule #') . $owner_id);
             if ($ctx['q'] !== '' && !$this->hitsQuery($ctx['q'], $content, $title, $slot)) {
                 continue;
             }
@@ -1553,6 +1617,14 @@ class LlmPromptCatalogService
     private function humanize($slot)
     {
         return ucfirst(str_replace('_', ' ', $slot));
+    }
+
+    /** `Section name · Field label`; only the field label when the section has no name. */
+    private function styleFieldTitle($section_name, $field)
+    {
+        $label = self::FIELD_LABELS[$field] ?? $this->humanize($field);
+        $name = trim($this->clean((string)$section_name));
+        return $name !== '' ? $name . ' · ' . $label : $label;
     }
 
     private function sectionLabel($name, $section_id, $style_name)
