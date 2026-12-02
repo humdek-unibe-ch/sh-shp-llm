@@ -60,7 +60,6 @@ function driverError($message, $sqlstate)
 {
     $e = new PDOException($message);
     $property = new ReflectionProperty('Exception', 'code');
-    $property->setAccessible(true);
     $property->setValue($e, $sqlstate);
     return $e;
 }
@@ -106,8 +105,11 @@ resetLog();
 LlmErrorReporter::log('Interview approval',
     driverError("SQLSTATE[23000]: Integrity constraint violation: 1062 Duplicate entry 'jane.doe@example.org' for key 'email'", '23000'));
 $line = logged();
-check('a driver message is not logged outside debug mode', strpos($line, 'jane.doe@example.org') === false
-    && stripos($line, 'Duplicate entry') === false);
+$no_driver_text = strpos($line, 'jane.doe@example.org') === false && stripos($line, 'Duplicate entry') === false;
+check('a driver message is not logged outside debug mode', $no_driver_text);
+if (!$no_driver_text) {
+    echo "      logged: " . trim($line) . "\n";
+}
 check('the SQLSTATE code is logged instead', strpos($line, 'PDOException: database error 23000') !== false);
 
 /* =========================================================================

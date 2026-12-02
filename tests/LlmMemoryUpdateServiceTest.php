@@ -137,12 +137,10 @@ function world($keys = '')
     $worker = (new ReflectionClass('TestUpdateService'))->newInstanceWithoutConstructor();
     foreach (array('services' => $services, 'db' => $db, 'cache' => $db->get_cache()) as $name => $value) {
         $property = new ReflectionProperty('BaseLlmService', $name);
-        $property->setAccessible(true);
         $property->setValue($worker, $value);
     }
     foreach (array('config_service' => $config, 'storage_service' => $storage, 'llm_service' => $llm) as $name => $value) {
         $property = new ReflectionProperty('LlmMemoryUpdateService', $name);
-        $property->setAccessible(true);
         $property->setValue($worker, $value);
     }
 
@@ -322,7 +320,6 @@ check('conversion: no failure is recorded', $w->services->transaction->entries =
 
 $prompt_lab = (new ReflectionClass('LlmDatasetIngestionService'))->newInstanceWithoutConstructor();
 $extract = new ReflectionMethod($prompt_lab, 'extractMemoryVariablesFromUserMessage');
-$extract->setAccessible(true);
 $variables = $extract->invoke($prompt_lab, $user);
 check('prompt lab: the memory key and rule are read from the captured message', ($variables['memory_key'] ?? '') === 'global' && ($variables['rule_label'] ?? '') === 'Forest profile');
 check('prompt lab: the submitted data is read from the captured message', strpos($variables['event_payload_json'] ?? '', 'My name is Forest') !== false);

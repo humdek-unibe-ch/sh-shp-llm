@@ -180,7 +180,6 @@ function view_for($model)
 {
     $view = (new ReflectionClass('LlmFormLogListView'))->newInstanceWithoutConstructor();
     $property = new ReflectionProperty('BaseView', 'model');
-    $property->setAccessible(true);
     $property->setValue($view, $model);
     return $view;
 }
@@ -268,7 +267,6 @@ check('reloaded children: rendered from the new components', $reloaded === $alph
 check('reloaded children: the form is walked once more', ViewFakeFieldModel::$reads === 2 * $field_count);
 
 $controls = new ReflectionMethod('LlmFormLogListView', 'renderNativeControlsFragment');
-$controls->setAccessible(true);
 $full = $controls->invoke($view);
 preg_match_all('/data-field-name="([^"]+)"/', $full, $names);
 check(

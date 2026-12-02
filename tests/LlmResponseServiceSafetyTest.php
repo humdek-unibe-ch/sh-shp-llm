@@ -41,7 +41,7 @@ function check($label, $condition)
 
 $svc = new LlmResponseService(new stdClass(), null);
 
-function reply(array $safety = null)
+function reply(?array $safety = null)
 {
     $r = array('content' => array('text_blocks' => array(array('type' => 'text', 'content' => 'Hello there'))));
     if ($safety !== null) {
@@ -106,7 +106,6 @@ check('assessSafety: a non-boolean is_safe is unassessed', $a['assessed'] === fa
 function private_call($svc, $method, array $args)
 {
     $m = new ReflectionMethod($svc, $method);
-    $m->setAccessible(true);
     return $m->invokeArgs($svc, $args);
 }
 

@@ -54,7 +54,6 @@ register_shutdown_function(function () use ($root) {
 function load_from($base)
 {
     $cache = new ReflectionProperty('LlmPromptAssetLoader', 'cache');
-    $cache->setAccessible(true);
     $cache->setValue(null, array());
     return (new LlmPromptAssetLoader($base))->load('core.form_mode.system');
 }

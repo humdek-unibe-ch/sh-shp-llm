@@ -527,7 +527,6 @@ function run_chat($method, array $fields, array $opts = array())
         $controller = new LlmChatController($model);
         if (isset($opts['invoke'])) {
             $private_method = new ReflectionMethod($controller, $opts['invoke'][0]);
-            $private_method->setAccessible(true);
             $returned = $private_method->invokeArgs($controller, $opts['invoke'][1]);
         }
     } catch (TestJsonSent $e) {

@@ -79,12 +79,10 @@ foreach (array('deleted', 'started', 'manual', 'manual_rebuild', '', 'finished')
     $metadata = array('rule_id' => 5, 'source_type' => 'form_action_submit', 'trigger_type' => $event_trigger);
 
     $current = new ReflectionMethod($service, 'buildCurrentMemoryFields');
-    $current->setAccessible(true);
     $fields = $current->invoke($service, 3, 'forest', $memory, $metadata);
     check("current memory row stays live for event \"$event_trigger\"", $fields['trigger_type'] === 'finished');
 
     $history = new ReflectionMethod($service, 'buildHistoryFields');
-    $history->setAccessible(true);
     $fields = $history->invoke($service, 3, 'forest', $memory, $metadata, '{}');
     check("history row stays live for event \"$event_trigger\"", $fields['trigger_type'] === 'finished');
 }

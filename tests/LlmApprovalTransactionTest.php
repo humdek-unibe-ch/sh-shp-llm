@@ -286,14 +286,12 @@ if ($child_scenario !== null) {
         {
             $this->model = $model;
             $prop = new ReflectionProperty('LlmFormLogListController', 'interview_service');
-            $prop->setAccessible(true);
             $prop->setValue($this, $service);
         }
 
         public function approve($model)
         {
             $method = new ReflectionMethod('LlmFormLogListController', 'handleApprove');
-            $method->setAccessible(true);
             $method->invoke($this, $model, null);
         }
 
