@@ -22,6 +22,7 @@ import { PromptsHubError, promptsHubApi } from './promptsHubApi';
 import { PromptsDetailPanel } from './PromptsDetailPanel';
 import { PromptsFilters } from './PromptsFilters';
 import { PromptsList } from './PromptsList';
+import { clearStructureCache } from './PromptStructureView';
 import type {
   PromptDetail,
   PromptFacets,
@@ -96,6 +97,10 @@ export const PromptsHubApp: React.FC<{ config: PromptsHubConfig }> = () => {
   const [dirty, setDirty] = useState(false);
   /** Where the user wanted to go when the unsaved text stopped them (null = closing the prompt) */
   const [leaving, setLeaving] = useState<{ key: string | null } | null>(null);
+  /** Prompts the open one was reached from (Structure → built-in prompt), newest last */
+  const [trail, setTrail] = useState<{ key: string; title: string }[]>([]);
+  /** Tab a prompt opens on: Structure when the user comes back to it */
+  const [returnTab, setReturnTab] = useState<'prompt' | 'structure'>('prompt');
 
   // The search box applies its text after a pause, from the first page
   useEffect(() => {
@@ -206,7 +211,7 @@ export const PromptsHubApp: React.FC<{ config: PromptsHubConfig }> = () => {
     setListPage(1);
   }, []);
 
-  /** Open another prompt, or none; unsaved text asks first */
+  /** Open another prompt, or none; unsaved text asks first. Starts a new back trail. */
   const openPrompt = useCallback((key: string | null) => {
     if (key === selectedKey) {
       return;
@@ -215,14 +220,44 @@ export const PromptsHubApp: React.FC<{ config: PromptsHubConfig }> = () => {
       setLeaving({ key });
       return;
     }
+    setTrail([]);
+    setReturnTab('prompt');
     setSelectedKey(key);
   }, [dirty, selectedKey]);
   const closePrompt = useCallback(() => openPrompt(null), [openPrompt]);
+
+  /**
+   * Open a prompt from inside the open one (a built-in asset in the Structure tab), remembering
+   * where the user came from so the panel can offer "Back". Structure is never reachable with
+   * unsaved text, so there is nothing to ask here.
+   */
+  const openFromPrompt = useCallback((key: string) => {
+    if (key === selectedKey || selectedKey === null || dirty) {
+      return;
+    }
+    const title = detail !== null && detail.key === selectedKey ? detail.title : 'previous prompt';
+    setTrail((current) => [...current, { key: selectedKey, title }]);
+    setReturnTab('prompt');
+    setSelectedKey(key);
+  }, [detail, dirty, selectedKey]);
+
+  /** Back to the prompt the current one was opened from, on its Structure tab. */
+  const goBack = useCallback(() => {
+    if (trail.length === 0 || dirty) {
+      return;
+    }
+    const previous = trail[trail.length - 1];
+    setTrail(trail.slice(0, -1));
+    setReturnTab('structure');
+    setSelectedKey(previous.key);
+  }, [dirty, trail]);
 
   const discardAndLeave = () => {
     const target = leaving === null ? null : leaving.key;
     setLeaving(null);
     setDirty(false);
+    setTrail([]);
+    setReturnTab('prompt');
     setSelectedKey(target);
   };
 
@@ -244,6 +279,8 @@ export const PromptsHubApp: React.FC<{ config: PromptsHubConfig }> = () => {
    * its row. Also another language of the open prompt, whose row may be in the list too.
    */
   const promptChanged = useCallback((saved: PromptDetail) => {
+    // A saved text can appear in any prompt's structure (own template or a built-in asset)
+    clearStructureCache();
     setDetail((current) => (current !== null && current.key === saved.key ? saved : current));
     const row = rowOf(saved);
     setRows((current) => current.map((item) => (item.key === saved.key ? { ...item, ...row } : item)));
@@ -258,6 +295,10 @@ export const PromptsHubApp: React.FC<{ config: PromptsHubConfig }> = () => {
       onClose={closePrompt}
       onSaved={promptChanged}
       onDirtyChange={setDirty}
+      onOpenPrompt={openFromPrompt}
+      backTitle={trail.length > 0 ? trail[trail.length - 1].title : null}
+      onBack={goBack}
+      initialTab={returnTab}
     />
   );
   const sideBySide = selectedKey !== null && wide;

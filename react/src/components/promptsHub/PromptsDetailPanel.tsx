@@ -10,14 +10,16 @@
  *
  * Prompts of the registry (CMS prompt fields, scripts, memory rules) open in PromptsFieldEditor:
  * language tabs, edit, one Save, history, restore. Built-in system prompts and personas have no
- * history and are shown read-only.
+ * history and are shown read-only. CMS style fields also get a Structure tab (how the prompt is
+ * wrapped when sent) and a Last used fact when the server provides it.
  *
  * @module components/promptsHub/PromptsDetailPanel
  */
-import React from 'react';
-import { Alert, Badge, Button, Card, Modal, Spinner } from 'react-bootstrap';
+import React, { useState } from 'react';
+import { Alert, Badge, Button, Card, Modal, Nav, Spinner } from 'react-bootstrap';
 import { PromptEditor } from '../prompts/PromptEditor';
 import '../prompts/PromptLab.css';
+import { PromptStructureView } from './PromptStructureView';
 import { PromptsFieldEditor } from './PromptsFieldEditor';
 import type { PromptsShell } from './PromptsFieldEditor';
 import { UpdatedInfo } from './PromptsList';
@@ -44,7 +46,17 @@ interface PromptsDetailPanelProps {
   onSaved: (saved: PromptDetail) => void;
   /** Whether the editor holds text that is not saved */
   onDirtyChange: (dirty: boolean) => void;
+  /** Open another prompt (e.g. a built-in asset from the Structure tab) */
+  onOpenPrompt: (key: string) => void;
+  /** Title of the prompt this one was opened from; null = no way back (opened from the list) */
+  backTitle: string | null;
+  /** Return to that prompt */
+  onBack: () => void;
+  /** Tab a newly opened prompt starts on */
+  initialTab: DetailTab;
 }
+
+type DetailTab = 'prompt' | 'structure';
 
 const MODAL_SHELL: PromptsShell = {
   Body: ({ children }) => <Modal.Body>{children}</Modal.Body>,
@@ -63,6 +75,36 @@ const CARD_SHELL: PromptsShell = {
 /** The read-only text has nothing to change. */
 const noChange = (): void => undefined;
 
+/** Last used line for registry prompts (README §5.3); hidden while the server omits the field. */
+function lastUsedFacts(detail: PromptDetail): React.ReactNode {
+  if (!REGISTRY_SOURCES.includes(detail.sourceType) || detail.lastUsed === undefined) {
+    return null;
+  }
+  if (detail.lastUsed === null) {
+    return (
+      <>
+        <dt>Last used</dt>
+        <dd>Never used by a participant</dd>
+      </>
+    );
+  }
+  return (
+    <>
+      <dt>Last used</dt>
+      <dd>
+        {formatWhen(detail.lastUsed.at)}
+        {detail.lastUsed.url !== null && (
+          <>
+            {' '}
+            &middot;{' '}
+            <a href={detail.lastUsed.url}>Open request</a>
+          </>
+        )}
+      </dd>
+    </>
+  );
+}
+
 /** The detail of the prompts hub, as dialog or side panel. */
 export const PromptsDetailPanel: React.FC<PromptsDetailPanelProps> = ({
   detail,
@@ -72,9 +114,43 @@ export const PromptsDetailPanel: React.FC<PromptsDetailPanelProps> = ({
   onClose,
   onSaved,
   onDirtyChange,
+  onOpenPrompt,
+  backTitle,
+  onBack,
+  initialTab,
 }) => {
   const shell = variant === 'modal' ? MODAL_SHELL : CARD_SHELL;
   const { Body, Footer } = shell;
+
+  const fieldKey = detail !== null ? `${detail.sourceType}:${detail.ownerId}:${detail.promptSlot}` : '';
+  const [detailTab, setDetailTab] = useState<DetailTab>(initialTab);
+  /** Local mirror of the editor dirty flag: Structure is disabled while the editor has unsaved text. */
+  const [dirty, setDirty] = useState(false);
+  /** Track fieldKey in state so a newly opened prompt resets to Prompt before paint (not in an effect). */
+  const [tabFieldKey, setTabFieldKey] = useState(fieldKey);
+  if (tabFieldKey !== fieldKey) {
+    setTabFieldKey(fieldKey);
+    setDetailTab(initialTab);
+    setDirty(false);
+  }
+
+  const backButton = backTitle !== null ? (
+    <Button
+      variant="outline-secondary"
+      size="sm"
+      className="mr-2 flex-shrink-0 llm-prompts-back"
+      title={`Back to ${backTitle}`}
+      onClick={onBack}
+    >
+      <i className="fas fa-arrow-left mr-1" aria-hidden="true"></i>
+      Back
+    </Button>
+  ) : null;
+
+  const handleDirtyChange = (next: boolean) => {
+    setDirty(next);
+    onDirtyChange(next);
+  };
 
   const titleContent = detail === null ? (
     <span className="text-muted">{error !== null ? 'Prompt' : 'Loading prompt...'}</span>
@@ -88,11 +164,13 @@ export const PromptsDetailPanel: React.FC<PromptsDetailPanelProps> = ({
   );
 
   const header = variant === 'modal' ? (
-    <Modal.Header closeButton className="py-2">
+    <Modal.Header closeButton className="py-2 align-items-center">
+      {backButton}
       <Modal.Title className="h6 mb-0">{titleContent}</Modal.Title>
     </Modal.Header>
   ) : (
     <Card.Header className="d-flex align-items-center py-2">
+      {backButton}
       <h6 className="mb-0 flex-grow-1">{titleContent}</h6>
       <Button variant="light" size="sm" className="ml-2" aria-label="Close the prompt" onClick={onClose}>
         <i className="fas fa-times" aria-hidden="true"></i>
@@ -187,6 +265,7 @@ export const PromptsDetailPanel: React.FC<PromptsDetailPanelProps> = ({
               </dd>
             </>
           )}
+          {lastUsedFacts(detail)}
         </dl>
       </section>
       {readOnlyNote !== '' && (
@@ -200,20 +279,59 @@ export const PromptsDetailPanel: React.FC<PromptsDetailPanelProps> = ({
 
   if (REGISTRY_SOURCES.includes(detail.sourceType)) {
     // One editor per field: another language of the same field is the same editor
-    const fieldKey = `${detail.sourceType}:${detail.ownerId}:${detail.promptSlot}`;
+    const structureTabs = detail.sourceType === 'style_field';
+
     return (
       <>
         {header}
-        <PromptsFieldEditor
-          key={fieldKey}
-          detail={detail}
-          shell={shell}
-          intro={intro}
-          footerStart={openLink}
-          onSaved={onSaved}
-          onDirtyChange={onDirtyChange}
-          onClose={onClose}
-        />
+        {structureTabs && (
+          <Nav
+            variant="tabs"
+            className="llm-prompts-detail-tabs px-3 pt-2"
+            activeKey={detailTab}
+            onSelect={(key) => {
+              if (key === 'structure' && dirty) {
+                return;
+              }
+              if (key === 'structure' || key === 'prompt') {
+                setDetailTab(key);
+              }
+            }}
+          >
+            <Nav.Item>
+              <Nav.Link eventKey="prompt">Prompt</Nav.Link>
+            </Nav.Item>
+            <Nav.Item>
+              <Nav.Link
+                eventKey="structure"
+                disabled={dirty}
+                title={dirty ? 'Save or discard your changes first' : undefined}
+              >
+                Structure
+              </Nav.Link>
+            </Nav.Item>
+          </Nav>
+        )}
+        {structureTabs && detailTab === 'structure' ? (
+          <>
+            <Body>
+              {intro}
+              <PromptStructureView promptKey={detail.key} onOpenPrompt={onOpenPrompt} />
+            </Body>
+            {closeFooter}
+          </>
+        ) : (
+          <PromptsFieldEditor
+            key={fieldKey}
+            detail={detail}
+            shell={shell}
+            intro={intro}
+            footerStart={openLink}
+            onSaved={onSaved}
+            onDirtyChange={handleDirtyChange}
+            onClose={onClose}
+          />
+        )}
       </>
     );
   }

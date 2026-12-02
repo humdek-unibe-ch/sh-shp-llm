@@ -24,6 +24,7 @@ import type {
   PromptSaveAllResponse,
   PromptSaveItem,
   PromptSaveResponse,
+  PromptStructure,
   PromptVersionText,
 } from './promptsHubTypes';
 
@@ -168,6 +169,11 @@ export const promptsHubApi = {
   /** The text of one version of a prompt. */
   getVersion(key: string, versionId: number, signal?: AbortSignal): Promise<PromptVersionText> {
     return get<PromptVersionText>('get_version', { key, version_id: String(versionId) }, signal);
+  },
+
+  /** How a CMS prompt is wrapped when it is sent (contract README §5.2). */
+  structure(key: string, signal?: AbortSignal): Promise<PromptStructure> {
+    return get<PromptStructure>('structure', { key }, signal);
   },
 
   /**

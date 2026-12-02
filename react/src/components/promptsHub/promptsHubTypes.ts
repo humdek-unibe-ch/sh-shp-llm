@@ -83,6 +83,14 @@ export interface PromptVersionSummary {
   change_note: string | null;
 }
 
+/** Newest participant use of a CMS prompt (contract README §5.3); only on `get`. */
+export interface PromptLastUsed {
+  at: string;
+  conversationId: number;
+  /** null when the user may not open the LLM admin console */
+  url: string | null;
+}
+
 /** Answer of `get`: the row plus the full text and the history. */
 export interface PromptDetail extends PromptRow {
   content: string;
@@ -93,6 +101,66 @@ export interface PromptDetail extends PromptRow {
   meta?: Record<string, unknown> | null;
   /** Style fields: every language the CMS has for this field of the section (this one included) */
   languages?: PromptLanguage[];
+  /**
+   * Newest participant request that used a version of this prompt (README §5.3).
+   * null = never used; undefined = old server that does not send the field.
+   */
+  lastUsed?: PromptLastUsed | null;
+}
+
+/** Kind of a structure layer (contract README §5.2). */
+export type PromptLayerKind = 'built_in' | 'author' | 'setting' | 'runtime';
+
+/** Whether a structure block is in the sent message. */
+export type PromptBlockStatus = 'included' | 'skipped' | 'conditional';
+
+/** A built-in prompt asset linked from a structure block. */
+export interface PromptStructureAsset {
+  assetKey: string;
+  promptKey: string;
+}
+
+/** One block of a prompt's structure (system or additional message). */
+export interface PromptStructureBlock {
+  /** 1-based position among systemBlocks / additionalMessages */
+  index: number;
+  /** Layer id (e.g. interview.author) */
+  id: string;
+  label: string;
+  kind: PromptLayerKind;
+  /** 'system' | 'user' | 'assistant' | 'user/assistant' */
+  role: string;
+  status: PromptBlockStatus;
+  reason: string | null;
+  /** true for the author block of the opened prompt */
+  isThisPrompt: boolean;
+  content: string | null;
+  contentNote: string | null;
+  assets: PromptStructureAsset[];
+  settings: string[];
+}
+
+/** Where a `{{name}}` placeholder is filled from. */
+export type PromptPlaceholderSource = 'form_field' | 'url_param' | 'global' | 'data_config' | 'unmapped';
+
+/** One placeholder found in the author prompt template. */
+export interface PromptPlaceholder {
+  name: string;
+  source: PromptPlaceholderSource;
+  detail: string;
+}
+
+/** Answer of `structure` (contract README §5.2). */
+export interface PromptStructure {
+  key: string;
+  supported: boolean;
+  unsupportedReason: string | null;
+  styleName: string | null;
+  languageNote: string;
+  systemBlocks: PromptStructureBlock[];
+  additionalMessages: PromptStructureBlock[];
+  fullTemplate: string;
+  placeholders: PromptPlaceholder[];
 }
 
 /** One language of a CMS prompt field, and the key of its prompt. */

@@ -151,3 +151,78 @@ dl.llm-prompts-facts dd {
   background-color: #ffc107;
   vertical-align: middle;
 }
+
+/* Prompt / Structure tabs above the CMS field editor */
+.llm-prompts-detail-tabs .nav-link {
+  padding: 0.35rem 0.85rem;
+  font-size: 0.875rem;
+}
+
+.llm-prompts-detail-tabs .nav-link:not(.active) {
+  color: #6c757d;
+}
+
+/* Structure tab: one card per layer, left border by kind */
+.llm-structure-block {
+  border: 1px solid #dee2e6;
+  border-left-width: 4px;
+  border-radius: 0.25rem;
+  padding: 0.75rem 1rem;
+  margin-bottom: 0.75rem;
+  background-color: #fff;
+}
+
+.llm-structure-kind-built_in {
+  border-left-color: #6c757d;
+}
+
+.llm-structure-kind-author {
+  border-left-color: #007bff;
+}
+
+.llm-structure-kind-setting {
+  border-left-color: #20c997;
+}
+
+.llm-structure-kind-runtime {
+  border-left-color: #fd7e14;
+}
+
+/* Skipped: greyed card, but buttons keep full contrast (no opacity on the whole block) */
+.llm-structure-block.is-skipped {
+  border-style: dashed;
+  background-color: #f8f9fa;
+}
+
+.llm-structure-block.is-skipped .llm-structure-title {
+  color: #6c757d;
+}
+
+.llm-structure-assets .btn {
+  font-size: 0.75rem;
+  padding: 0.125rem 0.5rem;
+}
+
+.llm-structure-block.is-conditional {
+  border-style: dashed;
+}
+
+.llm-structure-block.is-this-prompt {
+  background-color: #e8f4fd;
+}
+
+.llm-structure-text {
+  max-height: 320px;
+  overflow: auto;
+  white-space: pre-wrap;
+  font-size: 12px;
+  margin: 0;
+  padding: 0.5rem 0.75rem;
+  background-color: #f8f9fa;
+  border: 1px solid #e9ecef;
+  border-radius: 0.2rem;
+}
+
+.llm-structure-placeholders {
+  font-size: 0.8125rem;
+}
