@@ -1012,7 +1012,7 @@ class LlmFormLogListModel extends FormUserInputLogListModel
      *  substitution; defaults to the current entry record
      * @return string Resolved template
      */
-    public function resolveInterviewTemplate($template, array $interp_entry = null)
+    public function resolveInterviewTemplate($template, ?array $interp_entry = null)
     {
         if (!is_string($template) || trim($template) === '') {
             return '';

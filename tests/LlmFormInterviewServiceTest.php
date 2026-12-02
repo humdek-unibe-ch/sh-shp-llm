@@ -19,7 +19,9 @@
  * Run: php tests/LlmFormInterviewServiceTest.php
  */
 
-define('LLM_PATH', dirname(__DIR__) . '/server');
+if (!defined('LLM_PATH')) {
+    define('LLM_PATH', dirname(__DIR__) . '/server');
+}
 
 if (!defined('LLM_CONV_SOURCE_FORM_INTERVIEW')) define('LLM_CONV_SOURCE_FORM_INTERVIEW', 'form_interview');
 if (!defined('LLM_CONV_SOURCE_CHAT')) define('LLM_CONV_SOURCE_CHAT', 'chat');
@@ -750,6 +752,11 @@ function env()
     return array($db, $cache, $services, $llm, $state, $schema, $svc);
 }
 
+// LlmPromptLayersTest (WP-A) reuses InterviewFormModel / env() without running this harness.
+if (defined('LLM_PROMPT_LAYERS_LOAD_FIXTURES_ONLY')) {
+    return;
+}
+
 function valid_interview_response(array $collected = array(), $active = 'title')
 {
     return json_encode(array(
@@ -1225,7 +1232,6 @@ if ($view_class_ok) {
     $ref = new ReflectionClass('LlmFormLogListView');
     $view = $ref->newInstanceWithoutConstructor();
     $m = $ref->getMethod('escapeFieldValue');
-    $m->setAccessible(true);
 
     $field_style = new class {
         public function get_model() {
@@ -1909,7 +1915,6 @@ function driver_error($message, $sqlstate)
 {
     $e = new \PDOException($message);
     $property = new \ReflectionProperty('Exception', 'code');
-    $property->setAccessible(true);
     $property->setValue($e, $sqlstate);
     return $e;
 }
@@ -2052,6 +2057,77 @@ failure_log_reset();
 $stale_f7 = $svc_f7->updateDraft($model_f7, null, $conv_f7, 99, array('title' => 'x'));
 check('a conflict is answered as a conflict and is not logged as a failure',
     empty($stale_f7['ok']) && $stale_f7['error']['type'] === 'conflict' && failure_log() === '');
+
+/* =========================================================================
+ * buildTurnLayers / describeStructure (v1.12.0 WP-A)
+ * ========================================================================= */
+
+list($db_layers, $cache_layers, $services_layers, $llm_layers, $state_layers, $schema_layers, $svc_layers) = env();
+$projector_layers = new LlmFormInterviewProjector($db_layers, $llm_layers, $state_layers, $schema_layers);
+$builder_layers = new LlmFormInterviewContextBuilder($services_layers, $llm_layers, $schema_layers, $projector_layers);
+$model_layers = new InterviewFormModel();
+$payload_layers = array(
+    'phase' => 'draft',
+    'draft' => array('title' => 'Hello'),
+    'inactive_values' => array(),
+    'last_coach_signature' => '',
+    'active_field' => null,
+    'approval' => null,
+);
+$entry_layers = $model_layers->get_entry_record();
+$conv_layers = array('id' => 0);
+
+$layer_ids = function (array $layers) {
+    $out = array();
+    foreach ($layers as $layer) {
+        $id = isset($layer['_layer']) ? $layer['_layer'] : '?';
+        if (isset($layer['_skipped'])) {
+            $id .= '(skipped)';
+        }
+        $out[] = $id;
+    }
+    return $out;
+};
+
+$normal_layers = $builder_layers->buildTurnLayers(
+    $model_layers, $payload_layers, $conv_layers, $entry_layers, 'hi there', false
+);
+$normal_ids = $layer_ids($normal_layers);
+check('buildTurnLayers normal: exact send order', $normal_ids === array(
+    'response.schema',
+    'interview.protocol',
+    'interview.author',
+    'interview.form_state',
+    'interview.record_history(skipped)',
+    'interview.last_coach(skipped)',
+    'language.rule',
+    'interview.start(skipped)',
+    'interview.user_message',
+));
+
+$start_layers = $builder_layers->buildTurnLayers(
+    $model_layers, $payload_layers, $conv_layers, $entry_layers, '', true
+);
+$start_ids = $layer_ids($start_layers);
+check('buildTurnLayers start: exact send order', $start_ids === array(
+    'response.schema',
+    'interview.protocol',
+    'interview.author',
+    'interview.form_state',
+    'interview.record_history(skipped)',
+    'interview.last_coach(skipped)',
+    'language.rule',
+    'interview.start',
+    'interview.user_message(skipped)',
+));
+
+$llm_layers->api_calls = 0;
+$structure_layers = $svc_layers->describeStructure($model_layers);
+$structure_ids = $layer_ids($structure_layers);
+check('describeStructure: ends with placeholder user message',
+    end($structure_ids) === 'interview.user_message'
+    && end($structure_layers)['content'] === LlmFormInterviewService::STRUCTURE_USER_PLACEHOLDER);
+check('describeStructure: never calls the LLM', $llm_layers->api_calls === 0);
 
 /* =========================================================================
  * Done

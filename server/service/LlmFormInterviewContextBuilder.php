@@ -8,6 +8,7 @@ require_once __DIR__ . '/LlmFormInterviewProjector.php';
 require_once __DIR__ . '/LlmResponseService.php';
 require_once __DIR__ . '/LlmLanguageUtility.php';
 require_once __DIR__ . '/LlmSystemMessages.php';
+require_once __DIR__ . '/LlmPromptLayers.php';
 require_once __DIR__ . '/prompt/LlmPromptAssetLoader.php';
 require_once __DIR__ . '/LlmSafetyConfigService.php';
 require_once __DIR__ . '/trace/LlmTraceHints.php';
@@ -49,14 +50,11 @@ class LlmFormInterviewContextBuilder
     }
 
     /**
-     * Build the LLM context for a turn: frozen interview protocol + unified
-     * schema instructions + interpolated author context + machine catalog +
-     * optional history, then last coach when eligibility is unchanged and
-     * the current participant text (or bootstrap system instruction).
+     * The turn as tagged layers, in send order, before the merge (v1.12.0).
      *
-     * @return array Message list for callLlmApi
+     * @return array Tagged layer messages (including response schema)
      */
-    public function buildTurnMessages($model, array $payload, array $conversation, $entry, $message, $start,
+    public function buildTurnLayers($model, array $payload, array $conversation, $entry, $message, $start,
         $record_id = null)
     {
         $draft = isset($payload['draft']) ? $payload['draft'] : array();
@@ -66,7 +64,10 @@ class LlmFormInterviewContextBuilder
 
         $messages = array();
         $protocol = $this->prompt_assets->load('core.form_interview.system');
-        $messages[] = array('role' => 'system', 'content' => $protocol);
+        $messages[] = LlmPromptLayers::tag(
+            array('role' => 'system', 'content' => $protocol),
+            LlmPromptLayers::INTERVIEW_PROTOCOL
+        );
 
         $interp = $this->interpolationEntry($model, $payload);
         $author_template = trim((string)$model->getInterviewContextTemplate());
@@ -78,26 +79,40 @@ class LlmFormInterviewContextBuilder
             $resolved_author = method_exists($model, 'resolveInterviewTemplate')
                 ? $model->resolveInterviewTemplate($author_template, $interp)
                 : $model->get_entry_value($interp, $author_template);
-            $messages[] = array(
+            $messages[] = LlmPromptLayers::tag(array(
                 'role' => 'system',
                 'content' => $resolved_author,
+            ), LlmPromptLayers::INTERVIEW_AUTHOR);
+        } else {
+            $messages[] = LlmPromptLayers::skipped(
+                LlmPromptLayers::INTERVIEW_AUTHOR,
+                'The interview context is empty.'
             );
         }
-        $messages[] = array(
+        $messages[] = LlmPromptLayers::tag(array(
             'role' => 'system',
             'content' => $this->machineContext(
                 $model, $schema, $payload, $record_id !== null ? 'edit' : 'new'
             ),
-        );
+        ), LlmPromptLayers::INTERVIEW_FORM_STATE);
         $history = $this->historyContext($model, $schema, $entry);
         if ($history !== null) {
-            $messages[] = array('role' => 'system', 'content' => $history);
+            $messages[] = LlmPromptLayers::tag(
+                array('role' => 'system', 'content' => $history),
+                LlmPromptLayers::INTERVIEW_RECORD_HISTORY
+            );
+        } else {
+            $messages[] = LlmPromptLayers::skipped(
+                LlmPromptLayers::INTERVIEW_RECORD_HISTORY,
+                'Off: history_log or llm_interview_include_history is off, or there is no saved history yet.'
+            );
         }
 
         // The last coach message is replayed only while the eligibility
         // tree it was produced against still matches exactly; a condition
         // change invalidates it so obsolete questions are not replayed.
         $signature = isset($payload['last_coach_signature']) ? $payload['last_coach_signature'] : '';
+        $coach_replayed = false;
         if ($signature !== '' && $signature === $this->schemaSignature($schema)) {
             $logged = $this->llm_service->getConversationMessages((int)$conversation['id'], 50);
             $last_coach = null;
@@ -108,8 +123,18 @@ class LlmFormInterviewContextBuilder
                 }
             }
             if ($last_coach !== null && $last_coach !== '') {
-                $messages[] = array('role' => 'assistant', 'content' => $last_coach);
+                $messages[] = LlmPromptLayers::tag(
+                    array('role' => 'assistant', 'content' => $last_coach),
+                    LlmPromptLayers::INTERVIEW_LAST_COACH
+                );
+                $coach_replayed = true;
             }
+        }
+        if (!$coach_replayed) {
+            $messages[] = LlmPromptLayers::skipped(
+                LlmPromptLayers::INTERVIEW_LAST_COACH,
+                'Replayed only while the form conditions are unchanged since that reply.'
+            );
         }
 
         // Language rule LAST among the system blocks (after the author
@@ -126,24 +151,62 @@ class LlmFormInterviewContextBuilder
                 . ' Field names and option values inside interview.collected_fields stay exactly as supplied by the server.';
             // Code text plus the language name: the request trace stores it once for all users
             LlmTraceHints::share($language_rule);
-            $messages[] = array('role' => 'system', 'content' => $language_rule);
+            $messages[] = LlmPromptLayers::tag(
+                array('role' => 'system', 'content' => $language_rule),
+                LlmPromptLayers::LANGUAGE_RULE
+            );
+        } else {
+            $messages[] = LlmPromptLayers::skipped(
+                LlmPromptLayers::LANGUAGE_RULE,
+                'Off: the section field llm_use_user_language is unchecked.'
+            );
         }
 
         if ($start) {
-            $messages[] = array('role' => 'system', 'content' => $this->startInstruction($record_id !== null));
+            $messages[] = LlmPromptLayers::tag(
+                array('role' => 'system', 'content' => $this->startInstruction($record_id !== null)),
+                LlmPromptLayers::INTERVIEW_START
+            );
+            $messages[] = LlmPromptLayers::skipped(
+                LlmPromptLayers::INTERVIEW_USER_MESSAGE,
+                'First turn: the coach opens the conversation, no participant message is sent.'
+            );
         } else {
-            $messages[] = array('role' => 'user', 'content' => $message);
+            $messages[] = LlmPromptLayers::skipped(
+                LlmPromptLayers::INTERVIEW_START,
+                'First turn only.'
+            );
+            $messages[] = LlmPromptLayers::tag(
+                array('role' => 'user', 'content' => $message),
+                LlmPromptLayers::INTERVIEW_USER_MESSAGE
+            );
         }
 
         $response_service = new LlmResponseService($model, $this->services);
-        // One system message: schema + safety, protocol, author context, form
-        // state, history, language rule, start instruction; then the replayed
-        // coach reply and the participant text.
-        return LlmSystemMessages::merge($response_service->buildResponseContext(
+        return $response_service->buildResponseContext(
             $messages,
             false,
             array(),
             $this->buildDangerConfig($model)
+        );
+    }
+
+    /**
+     * Build the LLM context for a turn: frozen interview protocol + unified
+     * schema instructions + interpolated author context + machine catalog +
+     * optional history, then last coach when eligibility is unchanged and
+     * the current participant text (or bootstrap system instruction).
+     *
+     * @return array Message list for callLlmApi
+     */
+    public function buildTurnMessages($model, array $payload, array $conversation, $entry, $message, $start,
+        $record_id = null)
+    {
+        // One system message: schema + safety, protocol, author context, form
+        // state, history, language rule, start instruction; then the replayed
+        // coach reply and the participant text.
+        return LlmSystemMessages::merge($this->buildTurnLayers(
+            $model, $payload, $conversation, $entry, $message, $start, $record_id
         ));
     }
 

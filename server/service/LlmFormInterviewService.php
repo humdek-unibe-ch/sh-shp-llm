@@ -48,6 +48,8 @@ class LlmFormInterviewService
     const MAX_TOKEN_LENGTH = 191;
     /** Seconds an open waits for another open of the same participant */
     const ACTOR_LOCK_TIMEOUT_SECONDS = 10;
+    /** Placeholder participant text of the structure view; never sent to an LLM. */
+    const STRUCTURE_USER_PLACEHOLDER = '⟨participant message⟩';
 
     private $services;
     private $llm_service;
@@ -1740,6 +1742,25 @@ class LlmFormInterviewService
         }
         $text = trim(implode("\n\n", $texts));
         return $text !== '' ? $text : '(empty response)';
+    }
+
+    /**
+     * The interview's layers for the Prompts hub (v1.12.0): a new record with an empty draft, no
+     * conversation, a placeholder participant message. No state is read or written, no LLM is called.
+     *
+     * @return array Tagged layers (LlmPromptLayers), in send order
+     */
+    public function describeStructure($model)
+    {
+        $this->requireInterviewModel($model);
+        $payload = $this->reconcile($model, array(
+            'phase' => 'draft', 'draft' => array(), 'inactive_values' => array(),
+            'last_coach_signature' => '', 'active_field' => null, 'approval' => null,
+        ));
+        $entry = is_array($model->get_entry_record()) ? $model->get_entry_record() : array();
+        return $this->context_builder->buildTurnLayers(
+            $model, $payload, array('id' => 0), $entry, self::STRUCTURE_USER_PLACEHOLDER, false
+        );
     }
 
     /**
