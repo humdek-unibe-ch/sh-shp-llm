@@ -2,6 +2,67 @@
 
 All notable changes to the **sh-shp-llm** plugin are documented in this file.
 
+## [1.12.0] — WIP
+
+Work in progress. Not released.
+
+### Upgrade notes
+
+- Run `server/db/v1.12.0.sql` after `v1.11.0.sql` (also: memory source `llm_chat_message`,
+  `floating_shortcuts_hide_delay` as a text field), deploy the rebuilt `js/ext/*.umd.js` /
+  `css/ext/*.css`, then clear the SelfHelp cache (**Admin > Cache > Clear all**).
+- Check the new text under **LLM Settings > Participant Messages** in every language. German
+  languages start with "Ups, da lief etwas schief. Versuche es später nochmal.", the others with
+  an English text.
+- `llmChat` sections with `memory_rule_ids` now run those rules after every answered message
+  (one extra LLM call each). Check the selected rules keep only what is worth remembering.
+
+### Added
+
+- **Friendly message when the LLM is unavailable:** a timeout, connection or provider error, or
+  no valid answer shows one text, set per language under **LLM Settings > Participant Messages**
+  (`llm_error_message`), in `llmChat` and its floating button, the form interview, the feedback of
+  `llmFormRecord` / `llmFormLog` and the agentic chat (sh-shp-llm_agentic_chat v1.2.0).
+  - No technical text reaches participants; it stays in the server log. The chat stays usable
+    and the participant can send again.
+  - The feedback panel now always shows this message when no feedback could be generated;
+    `llm_show_errors` only adds the server text for authors.
+  - The interview's `llm_interview_labels` can still override it (`errorBusy`, `errorGeneric`).
+  - For developers: `LlmErrorReporter::userMessage($db)`.
+- **llmChat messages update memory:** the rules selected in the section's `memory_rule_ids` now
+  run after every answered message (also in the floating chat), not only on a chat form
+  submission. They run in the background as a scheduled job (listed under **Scheduled Jobs**,
+  new source `llm_chat_message`) with the exchange; the reply is not delayed. Each run is one
+  extra LLM call; guests get no memory.
+
+### Changed
+
+- **One system message per request:** every LLM request (chat, interview, form feedback, scripts,
+  memory updates, Prompt Lab, evaluations, dataset import, and plugins that call
+  `LlmService::callLlmApi()`) sends all system text as one system message at the start; the other
+  messages keep their order. The interview language rule no longer comes after the replayed coach
+  reply. `system` entries of a JSON `llmChat` context are joined into it too.
+- **Language rule:** it only decides the answer language; the author context's rules on spelling,
+  tone, form of address and style still apply. A `de-CH` locale asks for Swiss Standard German
+  ("ss", never "ß"). The rule starts with `LANGUAGE RULE:` (was `CRITICAL LANGUAGE INSTRUCTION:`).
+- **Floating button suggestions:** stacked chips, one per line, aligned to the button's side, without
+  the tray background; the space around them no longer blocks the page. Long texts end in "…".
+  Styled with `.llm-shortcut-tray`, `.llm-shortcut-pill`, `.llm-shortcut-pill-label` and
+  `--llm-shortcut-*` CSS variables (see `doc/floating-chat-button.md`).
+- **`floating_shortcuts_hide_delay` accepts decimals** (e.g. `0.5`, `0,5`): it is a text field now;
+  the core number field saved whole seconds only.
+
+### Fixed
+
+- **Profile name change memory:** rules with the source *Profile name change* got an empty new name.
+  They now get `old_name` and `new_name` and run as a scheduled job (listed under **Scheduled Jobs**).
+- **Form interview author context:** multi-line values (e.g. a memory loaded through
+  `data_config` as `{{memory_text}}`) were sent with a literal `\n` instead of line breaks.
+  Quotes in values still get a backslash (core `replace_calced_values()`).
+- **Floating chat conversation list:** the compact dropdown (floating mode) only
+  let participants switch or start a chat. A trash control on each row now
+  deletes a conversation with the same confirm dialog as the full sidebar.
+
 ## [1.11.0]
 
 ### Upgrade notes
