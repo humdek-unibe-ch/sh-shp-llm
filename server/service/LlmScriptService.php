@@ -301,9 +301,10 @@ class LlmScriptService extends BaseLlmService
                 );
             }
             $attachments = $imageService->attachmentsForStorage($combineResult['attachments']);
-            // One value must not resolve a {{placeholder}} typed into another
+            // One value must not resolve a {{placeholder}} typed into another.
+            // false: a prompt is plain text, the values are inserted as entered
             $prompt = $this->db->unmark_interpolation_values(
-                $this->db->replace_calced_values($script, $this->db->mark_interpolation_values($promptVars))
+                $this->db->replace_calced_values($script, $this->db->mark_interpolation_values($promptVars), false)
             );
             $prompt = $imageService->scrubBase64FromPrompt($prompt);
             $prompt = $imageService->appendImageGuideToPrompt(

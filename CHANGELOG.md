@@ -19,6 +19,9 @@ Work in progress. Not released. No database change.
 - **Async LLM script errors are logged:** a PHP error (e.g. a `TypeError`) in the background worker
   of an async script now goes to the PHP error log like an exception. Before, the worker ended
   without a trace when `DEBUG` was off.
+- **LLM script prompts with quotes and line breaks:** values put into a script as `{{name}}` were sent
+  with a backslash before quotes and a literal `\n` instead of line breaks. They are now sent as entered.
+  With SelfHelp v7.14.0 or older the line breaks are fixed, but quotes keep the backslash.
 
 ## [1.12.0]
 
