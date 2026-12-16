@@ -114,7 +114,9 @@ try {
 
     exit($save_success ? 0 : 1);
 
-} catch (Exception $e) {
+} catch (Throwable $e) {
+    // Throwable, not Exception: a TypeError or ValueError in a background worker otherwise ends
+    // the process with no trace when DEBUG is off (no log line, no failed result).
     LlmErrorReporter::log('Async worker', $e);
     fwrite(STDERR, "LLM Async Worker: " . $e->getMessage() . "\n");
     exit(1);

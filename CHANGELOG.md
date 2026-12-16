@@ -16,6 +16,9 @@ Work in progress. Not released. No database change.
 - **Image collage with many photos:** scripts with `combine_images` shrink each photo to its collage
   cell as soon as it is loaded. Before, all photos stayed at full size until the collage was drawn:
   15 phone photos needed more than 512 MB, and the background worker ran for minutes and then died.
+- **Async LLM script errors are logged:** a PHP error (e.g. a `TypeError`) in the background worker
+  of an async script now goes to the PHP error log like an exception. Before, the worker ended
+  without a trace when `DEBUG` was off.
 
 ## [1.12.0]
 
