@@ -636,6 +636,11 @@ class LlmScriptImageService
                 // SurveyJS / HTML sometimes escapes quotes; try a light unescape.
                 $decoded = json_decode(html_entity_decode($trimmed, ENT_QUOTES, 'UTF-8'), true);
             }
+            if (!is_array($decoded)) {
+                // CMS interpolation (PageDb::replace_calced_values) runs addslashes on every
+                // value, so a file list put into a form field as {{...}} arrives as [{\"name\":...}].
+                $decoded = json_decode(stripslashes($trimmed), true);
+            }
             if (is_array($decoded)) {
                 if ($this->isSentinel($decoded)) {
                     return array($this->candidateFromSentinel($decoded));

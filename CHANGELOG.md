@@ -22,6 +22,10 @@ Work in progress. Not released. No database change.
 - **LLM script prompts with quotes and line breaks:** values put into a script as `{{name}}` were sent
   with a backslash before quotes and a literal `\n` instead of line breaks. They are now sent as entered.
   With SelfHelp v7.14.0 or older the line breaks are fixed, but quotes keep the backslash.
+- **LLM script images from a CMS form field:** a SurveyJS file list put into a form field as
+  `{{...}}` (e.g. a hidden textarea) can arrive with backslashes before its quotes, because core's
+  interpolation adds them (for a textarea up to SelfHelp v7.14.0). The script did not recognise it and sent no images. Such lists are now
+  read, so their `?file_path=` photos reach the model.
 
 ## [1.12.0]
 
