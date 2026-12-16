@@ -26,6 +26,8 @@ Work in progress. Not released. No database change.
   `{{...}}` (e.g. a hidden textarea) can arrive with backslashes before its quotes, because core's
   interpolation adds them (for a textarea up to SelfHelp v7.14.0). The script did not recognise it and sent no images. Such lists are now
   read, so their `?file_path=` photos reach the model.
+- **Form interview author context:** quotes in values are sent without a backslash from SelfHelp v7.14.1 on
+  (core change; the plugin is unchanged).
 
 ## [1.12.0]
 
