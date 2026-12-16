@@ -11,6 +11,12 @@ Work in progress. Not released. No database change.
 - **`qwen4-35b-a3b` counts as a vision model** (`LLM_VISION_MODELS`): scripts and chats send it images. Before,
   a script with image attachments refused this model.
 
+### Fixed
+
+- **Image collage with many photos:** scripts with `combine_images` shrink each photo to its collage
+  cell as soon as it is loaded. Before, all photos stayed at full size until the collage was drawn:
+  15 phone photos needed more than 512 MB, and the background worker ran for minutes and then died.
+
 ## [1.12.0]
 
 Work in progress. Not released.

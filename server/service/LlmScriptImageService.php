@@ -299,6 +299,16 @@ class LlmScriptImageService
             $scale = min(1.0, $cellMax / max($w, $h, 1));
             $tw = max(1, (int)round($w * $scale));
             $th = max(1, (int)round($h * $scale));
+            // Shrink to the cell now: keeping every photo at full size until the canvas is drawn
+            // needs ~48 MB per 12-MP photo and ran out of memory with 15 photos.
+            if ($tw !== $w || $th !== $h) {
+                $thumb = imagecreatetruecolor($tw, $th);
+                if ($thumb !== false) {
+                    imagecopyresampled($thumb, $gd, 0, 0, 0, 0, $tw, $th, $w, $h);
+                    imagedestroy($gd);
+                    $gd = $thumb;
+                }
+            }
             $maxW = max($maxW, $tw);
             $maxH = max($maxH, $th);
             $loaded[] = array(
