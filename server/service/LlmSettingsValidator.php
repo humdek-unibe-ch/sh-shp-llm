@@ -25,7 +25,7 @@ class LlmSettingsValidator
     const TEMPERATURE_MIN = 0;
     const TEMPERATURE_MAX = 2;
     const MAX_TOKENS_MIN = 1;
-    const MAX_TOKENS_MAX = 200000;
+    const MAX_TOKENS_MAX = 1000000;
     const TIMEOUT_MIN = 1;
     const TIMEOUT_MAX = 600;
     const MODEL_ID_MAX_LENGTH = 255;

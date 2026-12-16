@@ -4,6 +4,7 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
 require_once __DIR__ . '/../exception/LlmValidationException.php';
+require_once __DIR__ . '/../LlmSettingsValidator.php';
 
 /**
  * LLM Validator
@@ -112,7 +113,7 @@ class LlmValidator
      * @param int $max Maximum allowed value
      * @return int Validated and clamped max tokens
      */
-    public static function maxTokens($maxTokens, $default = null, $max = 16384)
+    public static function maxTokens($maxTokens, $default = null, $max = LlmSettingsValidator::MAX_TOKENS_MAX)
     {
         if ($default === null) {
             $default = defined('LLM_DEFAULT_MAX_TOKENS') ? LLM_DEFAULT_MAX_TOKENS : 2048;

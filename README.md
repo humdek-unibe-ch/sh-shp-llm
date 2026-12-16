@@ -147,7 +147,7 @@ host enter the key again. Set `LLM_ALLOWED_API_HOSTS` - a PHP constant (array
 or comma separated string) or an environment variable - to pin the hosts the
 keys may be sent to, e.g. `gpustack.example.com,*.models.example.org`.
 Numeric settings are validated server side: temperature 0-2, max tokens
-1-200000, timeout 1-600 seconds. Changing settings needs the `update` ACL on
+1-1000000, timeout 1-600 seconds. Changing settings needs the `update` ACL on
 the module page and a POST with the session CSRF token; every change is
 written to the transaction log (names of the changed settings, never values).
 

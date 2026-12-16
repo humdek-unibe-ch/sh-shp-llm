@@ -2,6 +2,26 @@
 
 All notable changes to the **sh-shp-llm** plugin are documented in this file.
 
+## [1.12.2]
+
+Work in progress. Not released. No database change.
+
+### Upgrade notes
+
+- Scripts, memory rules, style sections and the LLM settings with `max_tokens` above 16384 now send their full value.
+  Check them: prompt and answer together must fit the model's context window, or the provider may
+  reject the request. Long answers may also need a higher `llm_timeout`.
+
+### Changed
+
+- **Max tokens up to 1,000,000** (LLM settings: before 200,000).
+
+### Fixed
+
+- **`max_tokens` was cut to 16384 without a notice:** scripts and other requests sent at most 16384, whatever the
+  script or the settings said. A reasoning model could use all of it before it wrote an answer; the
+  request then failed with "response missing required field: choices.0.message.content".
+
 ## [1.12.1]
 
 Work in progress. Not released. No database change.
