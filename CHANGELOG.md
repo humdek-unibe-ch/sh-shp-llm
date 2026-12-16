@@ -2,6 +2,15 @@
 
 All notable changes to the **sh-shp-llm** plugin are documented in this file.
 
+## [1.12.1]
+
+Work in progress. Not released. No database change.
+
+### Changed
+
+- **`qwen4-35b-a3b` counts as a vision model** (`LLM_VISION_MODELS`): scripts and chats send it images. Before,
+  a script with image attachments refused this model.
+
 ## [1.12.0]
 
 Work in progress. Not released.

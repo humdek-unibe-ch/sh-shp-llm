@@ -250,7 +250,8 @@ define('LLM_FILE_TYPE_CODE', 'code');
 define('LLM_VISION_MODELS', [
     'internvl3-8b-instruct',
     'qwen3-vl-8b-instruct',
-    'qwen3.8-27b'
+    'qwen3.8-27b',
+    'qwen4-35b-a3b'
 ]);
 
 /**
