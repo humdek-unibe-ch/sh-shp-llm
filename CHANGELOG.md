@@ -2,6 +2,17 @@
 
 All notable changes to the **sh-shp-llm** plugin are documented in this file.
 
+## [1.13.0] Work in progress. Not released.
+
+### Upgrade notes
+
+- Run `server/db/v1.13.0.sql`, then clear the SelfHelp cache.
+- Existing scripts keep saving the whole reply in `content`. The new columns are filled only when **Return structure** is on.
+
+### Added
+
+- **Return structure** on a script. When the checkbox is on, the model must return JSON that matches the script's JSON Schema. The run retries a reply that does not match, then fails and saves no result row. On success, `content` still holds the raw reply and each schema property is saved as its own column on that script's result table. A nested object is flattened one level (`parent_child`). Deeper objects and arrays are stored as JSON text.
+
 ## [1.12.2]
 
 Work in progress. Not released. No database change.
