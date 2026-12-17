@@ -862,6 +862,13 @@ class LlmPromptPlaygroundService extends BaseLlmService
         }
 
         $rendered = $this->render_service->render($response_data['content'] ?? '', $model_name);
+        if (!empty($result['return_structure_fields']) && is_array($result['return_structure_fields'])) {
+            $rendered['return_structure_fields'] = $result['return_structure_fields'];
+            $rendered['parsed_response'] = $result['return_structure_fields'];
+            $rendered['parse_errors'] = array();
+            $rendered['is_fallback'] = false;
+            $rendered['display_content'] = (string)($response_data['content'] ?? '');
+        }
         $normalized = array_merge($rendered, array(
             'model' => $model_name,
             'execution_profile' => 'script_runtime',

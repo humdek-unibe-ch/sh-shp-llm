@@ -102,6 +102,15 @@ export const PromptResultPanel: React.FC<PromptResultPanelProps> = ({ run, color
         </Alert>
       )}
 
+      {run.return_structure_fields && Object.keys(run.return_structure_fields).length > 0 && (
+        <div className="mb-3">
+          <div className="small font-weight-bold text-muted mb-2">Parsed fields</div>
+          <div className="small bg-light border rounded p-3 prompt-pre">
+            <JsonInspector value={run.return_structure_fields} />
+          </div>
+        </div>
+      )}
+
       <div className="prompt-result-rendered mb-3">
         <div className="small font-weight-bold text-muted mb-2">Rendered Result</div>
         <div className="border rounded p-3 bg-light">

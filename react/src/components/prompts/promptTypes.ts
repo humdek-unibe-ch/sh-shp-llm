@@ -154,6 +154,8 @@ export interface PromptPlaygroundRun {
   /** Interview runtime: per-field validation errors of the last turn. */
   field_errors?: Record<string, string> | null;
   attempts?: number | null;
+  /** Script return structure: flattened properties saved as result columns. */
+  return_structure_fields?: Record<string, unknown> | null;
 }
 
 /** Response from a playground execution, potentially containing multiple model comparison runs. */
