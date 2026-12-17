@@ -16,6 +16,7 @@ All notable changes to the **sh-shp-llm** plugin are documented in this file.
 ### Fixed
 
 - A script reply that fails the response schema is logged as not validated. Only the matching reply is marked validated.
+- A playground run uses the checkbox and schema currently shown in the editor, including changes that are not saved yet.
 
 ## [1.12.2]
 

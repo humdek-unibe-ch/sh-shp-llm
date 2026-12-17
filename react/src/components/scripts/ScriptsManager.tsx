@@ -241,11 +241,15 @@ export const ScriptsManager: React.FC<{ config: ScriptsConfig }> = ({ config }) 
     max_tokens: form.max_tokens || null,
     data_config: form.data_config,
     test_variables: form.test_variables,
+    return_structure: form.return_structure,
+    response_schema: form.response_schema,
   }), [
     form.data_config,
     form.max_tokens,
     form.model,
     form.name,
+    form.response_schema,
+    form.return_structure,
     form.temperature,
     form.test_variables,
   ]);

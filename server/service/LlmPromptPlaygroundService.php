@@ -835,6 +835,18 @@ class LlmPromptPlaygroundService extends BaseLlmService
         $effective_script_name = $runtime_values['name']
             ?? ($default_name_prefix . ($descriptor['owner_id'] ?? '0'));
 
+        // Form overrides win over the saved script row. A missing key stays null,
+        // so execute_llm_script() loads that flag from the saved row.
+        $return_structure = null;
+        $response_schema = null;
+        if (array_key_exists('return_structure', $runtime_values)) {
+            $flag = $runtime_values['return_structure'];
+            $return_structure = ($flag === true || $flag === 1 || $flag === '1');
+        }
+        if (array_key_exists('response_schema', $runtime_values)) {
+            $response_schema = $runtime_values['response_schema'];
+        }
+
         $started_at = microtime(true);
         $result = $this->script_service->execute_llm_script(
             $draft_prompt,
@@ -845,7 +857,10 @@ class LlmPromptPlaygroundService extends BaseLlmService
             $config_snapshot['temperature'] ?? null,
             $config_snapshot['max_tokens'] ?? null,
             $effective_script_id,
-            $effective_script_name
+            $effective_script_name,
+            null,
+            $return_structure,
+            $response_schema
         );
 
         if (empty($result['result'])) {

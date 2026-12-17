@@ -615,7 +615,7 @@ Scripts are reusable prompt templates that can be executed programmatically or v
    - **Data Config** — JSON configuration for resolving variables from dataTables
    - **Test Variables** — JSON key-value pairs for testing
    - **Async** — Whether to execute asynchronously
-   - **Return structure** (v1.13.0) — When on, the reply must match **Response schema**. The test run shows the parsed fields. A scheduled job saves each property as its own column on the script result table, next to `content`. A nested object becomes columns named `parent_child`. The reply is retried when it does not match the schema; after the retries the job fails and no result row is saved. When the checkbox is off, the whole reply stays in `content`.
+   - **Return structure** (v1.13.0) — When on, the reply must match **Response schema**. The playground run uses the checkbox and schema currently shown in the editor and shows the parsed fields. A scheduled job uses the saved script and saves each property as its own column on the script result table, next to `content`. A nested object becomes columns named `parent_child`. The reply is retried when it does not match the schema; after the retries the job fails and no result row is saved. When the checkbox is off, the whole reply stays in `content`.
    - **Model/Temperature/Max Tokens** — Override defaults
 
 ### Script Execution
