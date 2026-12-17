@@ -119,6 +119,109 @@ function buildPromptMetaJson(
   return JSON.stringify({ prompt });
 }
 
+const RESERVED_RESULT_COLUMNS = [
+  'content',
+  'model',
+  'tokens_used',
+  'execution_time_ms',
+  'raw_response',
+  'logged_message_id',
+  'image_count',
+  'id_users',
+  'linked_record_id',
+];
+
+/** Same author-schema checks and messages as LlmScriptStructure::validateAuthorSchema(). */
+function authorSchemaError(enabled: boolean, schemaJson: string): string | null {
+  if (!enabled) {
+    return null;
+  }
+  const trimmed = schemaJson.trim();
+  if (trimmed === '') {
+    return 'Response schema is required when Return structure is on.';
+  }
+  let schema: unknown;
+  try {
+    schema = JSON.parse(trimmed);
+  } catch {
+    return 'Response schema must be a JSON object.';
+  }
+  if (!schema || typeof schema !== 'object' || Array.isArray(schema)) {
+    return 'Response schema must be a JSON object.';
+  }
+  const schemaObject = schema as Record<string, unknown>;
+  if (schemaObject.type !== undefined && schemaObject.type !== 'object') {
+    return 'Response schema type must be object.';
+  }
+  const properties = schemaObject.properties;
+  if (!properties || typeof properties !== 'object' || Array.isArray(properties) || Object.keys(properties).length === 0) {
+    return 'Response schema must define object properties.';
+  }
+  const nameError = authorPropertyNameError(properties as Record<string, unknown>, '');
+  if (nameError) {
+    return nameError;
+  }
+  if (schemaObject.required !== undefined) {
+    if (!Array.isArray(schemaObject.required)) {
+      return 'Response schema required must be a list of property names.';
+    }
+    for (const requiredName of schemaObject.required) {
+      if (typeof requiredName !== 'string' || !Object.prototype.hasOwnProperty.call(properties, requiredName)) {
+        return 'Response schema required names must match properties.';
+      }
+    }
+  }
+  return null;
+}
+
+function authorPropertyNameError(properties: Record<string, unknown>, parent: string): string | null {
+  for (const [name, definition] of Object.entries(properties)) {
+    if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(name)) {
+      return 'Schema property names must start with a letter or underscore and contain only letters, numbers and underscores.';
+    }
+    const column = parent === '' ? name : `${parent}_${name}`;
+    if (RESERVED_RESULT_COLUMNS.includes(column) || RESERVED_RESULT_COLUMNS.includes(name)) {
+      return `Schema property name is reserved: ${column}`;
+    }
+    if (!definition || typeof definition !== 'object' || Array.isArray(definition)) {
+      return `Schema property ${column} must be an object.`;
+    }
+    const property = definition as Record<string, unknown>;
+    if (property.type !== undefined && !['string', 'number', 'integer', 'boolean', 'object', 'array'].includes(String(property.type))) {
+      return `Schema property ${column} has an unsupported type.`;
+    }
+    if (property.enum !== undefined && (!Array.isArray(property.enum) || property.enum.length === 0)) {
+      return `Schema property ${column} enum must be a non-empty list.`;
+    }
+    if (property.properties !== undefined) {
+      if (parent !== '') {
+        return `Schema property ${column} cannot nest properties more than one level. Deeper values are stored as JSON text.`;
+      }
+      if (!property.properties || typeof property.properties !== 'object' || Array.isArray(property.properties)) {
+        return `Schema property ${column} properties must be an object.`;
+      }
+      const nestedError = authorPropertyNameError(property.properties as Record<string, unknown>, name);
+      if (nestedError) {
+        return nestedError;
+      }
+    }
+    if (property.required !== undefined) {
+      if (!Array.isArray(property.required)) {
+        return `Schema property ${column} required must be a list.`;
+      }
+      const nestedProperties = property.properties && typeof property.properties === 'object' && !Array.isArray(property.properties)
+        ? property.properties as Record<string, unknown>
+        : {};
+      for (const requiredName of property.required) {
+        if (typeof requiredName !== 'string' || !Object.prototype.hasOwnProperty.call(nestedProperties, requiredName)) {
+          return `Schema property ${column} required names must match its properties.`;
+        }
+      }
+    }
+  }
+  return null;
+}
+
 /** Fetch or retrieve get empty form data. */
 function getEmptyForm(): ScriptFormState {
   return {
@@ -397,6 +500,13 @@ export const ScriptsManager: React.FC<{ config: ScriptsConfig }> = ({ config }) 
 
   const handleSave = async () => {
     if (!selectedScript) {
+      return;
+    }
+
+    const schemaError = authorSchemaError(!!form.return_structure, form.response_schema);
+    if (schemaError) {
+      setError(schemaError);
+      setSuccess(null);
       return;
     }
 
