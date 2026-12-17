@@ -481,7 +481,8 @@ class LlmScriptService extends BaseLlmService
                             [
                                 'conversation_id' => $conversation_id,
                                 'sent_context' => $sent_context,
-                                'is_validated' => true
+                                // Logged before the schema check. Only a matching reply is marked validated below.
+                                'is_validated' => false
                             ]
                         );
                     },
@@ -491,6 +492,9 @@ class LlmScriptService extends BaseLlmService
                 );
                 $response = $structured['response'];
                 if ($structured['ok']) {
+                    if (!empty($response['logged_message_id'])) {
+                        $this->llmService->updateMessage($response['logged_message_id'], array('is_validated' => 1));
+                    }
                     $structure_fields = LlmScriptStructure::flatten($structured['data']);
                     $column_error = LlmScriptStructure::flattenedColumnError($structure_fields);
                     if ($column_error !== '') {

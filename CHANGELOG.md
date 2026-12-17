@@ -13,6 +13,10 @@ All notable changes to the **sh-shp-llm** plugin are documented in this file.
 
 - **Return structure** on a script. When the checkbox is on, the model must return JSON that matches the script's JSON Schema. The run retries a reply that does not match, then fails and saves no result row. On success, `content` still holds the raw reply and each schema property is saved as its own column on that script's result table. A nested object is flattened one level (`parent_child`). Deeper objects and arrays are stored as JSON text.
 
+### Fixed
+
+- A script reply that fails the response schema is logged as not validated. Only the matching reply is marked validated.
+
 ## [1.12.2]
 
 Work in progress. Not released. No database change.
