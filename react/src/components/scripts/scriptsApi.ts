@@ -16,6 +16,9 @@ export interface LlmScript {
   async: number | boolean;
   /** When true, stitch script images into one labeled collage; when false, first 4 only. */
   combine_images?: number | boolean;
+  /** When true, the reply must match response_schema and each property is saved as a column. */
+  return_structure?: number | boolean;
+  response_schema?: string | null;
   model: string | null;
   temperature: string | null;
   max_tokens: number | null;
@@ -167,6 +170,8 @@ export function createScriptsApi(csrfToken?: string) {
       temperature?: string;
       max_tokens?: string;
       combine_images?: number | string;
+      return_structure?: number | string;
+      response_schema?: string;
     }): Promise<Record<string, unknown>> {
       const formData = new FormData();
       formData.append('action', 'test');

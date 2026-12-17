@@ -69,6 +69,8 @@ interface ScriptFormState {
   test_variables: string;
   async: number;
   combine_images: number;
+  return_structure: number;
+  response_schema: string;
   data_config: string;
   model: string;
   temperature: string;
@@ -125,6 +127,8 @@ function getEmptyForm(): ScriptFormState {
     test_variables: '',
     async: 0,
     combine_images: 0,
+    return_structure: 0,
+    response_schema: '',
     data_config: '',
     model: '',
     temperature: '',
@@ -256,6 +260,10 @@ export const ScriptsManager: React.FC<{ config: ScriptsConfig }> = ({ config }) 
     setForm((prev) => ({ ...prev, test_variables: value }));
   }, []);
 
+  const handleResponseSchemaChange = useCallback((value: string) => {
+    setForm((prev) => ({ ...prev, response_schema: value }));
+  }, []);
+
   const resolveRuntimeOverridesCallback = useCallback(
     () => promptRuntimeOverrides,
     [promptRuntimeOverrides],
@@ -339,6 +347,8 @@ export const ScriptsManager: React.FC<{ config: ScriptsConfig }> = ({ config }) 
       test_variables: full.test_variables || '{\n  \n}',
       async: full.async ? 1 : 0,
       combine_images: full.combine_images ? 1 : 0,
+      return_structure: full.return_structure ? 1 : 0,
+      response_schema: full.response_schema || '',
       data_config: full.data_config || '',
       model: full.model || '',
       temperature: full.temperature != null ? String(full.temperature) : '',
@@ -397,6 +407,8 @@ export const ScriptsManager: React.FC<{ config: ScriptsConfig }> = ({ config }) 
         test_variables: form.test_variables,
         async: form.async,
         combine_images: form.combine_images,
+        return_structure: form.return_structure,
+        response_schema: form.response_schema,
         data_config: form.data_config,
         model: form.model || null,
         temperature: form.temperature || null,
@@ -873,6 +885,25 @@ export const ScriptsManager: React.FC<{ config: ScriptsConfig }> = ({ config }) 
               </Form.Group>
 
               <Form.Group className="mb-2">
+                <Form.Check
+                  type="checkbox"
+                  id="script-return-structure"
+                  label={<span className="small">Return structure</span>}
+                  checked={!!form.return_structure}
+                  onChange={(event) => setForm((prev) => ({
+                    ...prev,
+                    return_structure: event.target.checked ? 1 : 0,
+                    response_schema: event.target.checked && !prev.response_schema.trim()
+                      ? '{\n  "type": "object",\n  "properties": {}\n}'
+                      : prev.response_schema,
+                  }))}
+                />
+                <Form.Text className="text-muted" style={{ fontSize: '0.75rem' }}>
+                  When on, the reply must match the response schema. Each property is saved as its own result column.
+                </Form.Text>
+              </Form.Group>
+
+              <Form.Group className="mb-2">
                 <Form.Label className="small font-weight-bold mb-1">Model</Form.Label>
                 <Form.Control
                   as="select"
@@ -1014,6 +1045,25 @@ export const ScriptsManager: React.FC<{ config: ScriptsConfig }> = ({ config }) 
               )}
             </Card.Body>
           </Card>
+
+          {!!form.return_structure && (
+            <Card className="border mb-3">
+              <Card.Header className="bg-light py-2">
+                <span className="font-weight-bold small">
+                  <i className="fas fa-code mr-2"></i>
+                  Response schema
+                </span>
+              </Card.Header>
+              <Card.Body className="p-0">
+                <JsonMonacoEditor
+                  value={form.response_schema || '{\n  "type": "object",\n  "properties": {}\n}'}
+                  onChange={handleResponseSchemaChange}
+                  expectObject
+                  minHeight={220}
+                />
+              </Card.Body>
+            </Card>
+          )}
 
           <Card className="border">
             <Card.Header className="bg-light py-2">
