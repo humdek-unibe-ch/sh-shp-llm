@@ -221,9 +221,11 @@ class LlmScriptService extends BaseLlmService
      * @param int|null $script_id Optional script ID for conversation grouping
      * @param string|null $script_name Optional script name for conversation title
      * @param bool|null $combine_images Collage mode; null = load from script row when script_id set
+     * @param bool|null $return_structure JSON return mode; null = load from script row when script_id set
+     * @param string|null $response_schema JSON Schema text; null = load from script row when script_id set
      * @return array Result with 'result' (bool), 'data', and 'context' keys
      */
-    public function execute_llm_script($script, $data_config = null, $variables = array(), $id_users = null, $model = null, $temperature = null, $max_tokens = null, $script_id = null, $script_name = null, $combine_images = null)
+    public function execute_llm_script($script, $data_config = null, $variables = array(), $id_users = null, $model = null, $temperature = null, $max_tokens = null, $script_id = null, $script_name = null, $combine_images = null, $return_structure = null, $response_schema = null)
     {
         try {
             if (!is_array($variables) && $variables != null) {
@@ -261,7 +263,25 @@ class LlmScriptService extends BaseLlmService
                     if ($combine_images === null) {
                         $combine_images = !empty($scriptRow['combine_images']);
                     }
+                    if ($return_structure === null) {
+                        $return_structure = !empty($scriptRow['return_structure']);
+                    }
+                    if ($response_schema === null) {
+                        $response_schema = isset($scriptRow['response_schema']) ? $scriptRow['response_schema'] : null;
+                    }
                 }
+            }
+            $return_structure = (bool)$return_structure;
+            $structure_schema = null;
+            if ($return_structure) {
+                $schema_check = LlmScriptStructure::validateAuthorSchema(true, $response_schema);
+                if (!$schema_check['ok']) {
+                    return array(
+                        "result" => false,
+                        "data" => $schema_check['error']
+                    );
+                }
+                $structure_schema = $schema_check['schema'];
             }
             // Collage is opt-in per script (Scripts Manager). Off → first 4 only.
             $combine_images = (bool)$combine_images;
@@ -326,6 +346,9 @@ class LlmScriptService extends BaseLlmService
                 $combineResult,
                 $sourceAttachments
             );
+            if ($return_structure) {
+                $prompt = rtrim($prompt) . "\n\n" . LlmScriptStructure::promptInstruction((string)$response_schema);
+            }
 
             $config = $this->getLlmConfig();
             $use_model = $model ?: $config['llm_default_model'];
@@ -382,7 +405,8 @@ class LlmScriptService extends BaseLlmService
                 // Prompt-safe view only (no base64); image fields are markers.
                 'merged_variables' => $promptVars,
                 'interpolated_prompt' => $prompt,
-                'attachments' => $attachments,
+                        'return_structure' => $return_structure,
+                        'attachments' => $attachments,
                 'image_count' => count($attachments),
                 'source_image_count' => $sourceImageCount,
                 'combine_images' => $combine_images,
@@ -409,13 +433,14 @@ class LlmScriptService extends BaseLlmService
                         'script_template' => $script,
                         'data_config' => $data_config,
                         'merged_variables' => $promptVars,
-                        'interpolated_prompt' => $prompt,
-                        'attachments' => $attachments,
-                        'image_count' => count($attachments),
-                        'source_image_count' => $sourceImageCount,
-                        'combine_images' => $combine_images,
-                        'collage_combined' => !empty($combineResult['combined']),
-                    ])
+                'interpolated_prompt' => $prompt,
+                'return_structure' => $return_structure,
+                'attachments' => $attachments,
+                'image_count' => count($attachments),
+                'source_image_count' => $sourceImageCount,
+                'combine_images' => $combine_images,
+                'collage_combined' => !empty($combineResult['combined']),
+            ])
                 ],
                 ['role' => 'user', 'content' => $prompt]
             ];
@@ -444,17 +469,62 @@ class LlmScriptService extends BaseLlmService
             );
 
             $start_time = microtime(true);
-            $response = $this->llmService->callLlmApi(
-                $messages,
-                $use_model,
-                $use_temperature,
-                $use_max_tokens,
-                [
-                    'conversation_id' => $conversation_id,
-                    'sent_context' => $sent_context,
-                    'is_validated' => true
-                ]
-            );
+            $structure_fields = null;
+            if ($return_structure) {
+                $structured = LlmScriptStructure::callUntilValid(
+                    function ($attempt_messages) use ($use_model, $use_temperature, $use_max_tokens, $conversation_id, $sent_context) {
+                        return $this->llmService->callLlmApi(
+                            $attempt_messages,
+                            $use_model,
+                            $use_temperature,
+                            $use_max_tokens,
+                            [
+                                'conversation_id' => $conversation_id,
+                                'sent_context' => $sent_context,
+                                'is_validated' => true
+                            ]
+                        );
+                    },
+                    $messages,
+                    $structure_schema,
+                    defined('LLM_RESPONSE_MAX_ATTEMPTS') ? LLM_RESPONSE_MAX_ATTEMPTS : 3
+                );
+                $response = $structured['response'];
+                if ($structured['ok']) {
+                    $structure_fields = LlmScriptStructure::flatten($structured['data']);
+                    $column_error = LlmScriptStructure::flattenedColumnError($structure_fields);
+                    if ($column_error !== '') {
+                        $execution_context['conversation_id'] = $conversation_id;
+                        return array(
+                            "result" => false,
+                            "data" => $column_error,
+                            "raw_response" => $response,
+                            "context" => $execution_context
+                        );
+                    }
+                } else {
+                    $execution_time = round((microtime(true) - $start_time) * 1000);
+                    $execution_context['conversation_id'] = $conversation_id;
+                    return array(
+                        "result" => false,
+                        "data" => "Response schema validation failed: " . implode(' ', $structured['errors']),
+                        "raw_response" => $response,
+                        "context" => $execution_context
+                    );
+                }
+            } else {
+                $response = $this->llmService->callLlmApi(
+                    $messages,
+                    $use_model,
+                    $use_temperature,
+                    $use_max_tokens,
+                    [
+                        'conversation_id' => $conversation_id,
+                        'sent_context' => $sent_context,
+                        'is_validated' => true
+                    ]
+                );
+            }
             $execution_time = round((microtime(true) - $start_time) * 1000);
 
             $execution_context['conversation_id'] = $conversation_id;
@@ -469,12 +539,21 @@ class LlmScriptService extends BaseLlmService
                     'logged_message_id' => $response['logged_message_id'] ?? null,
                     'image_count' => count($attachments),
                 );
+                if (is_array($structure_fields)) {
+                    foreach ($structure_fields as $field_name => $field_value) {
+                        $result_data[$field_name] = $field_value;
+                    }
+                }
 
-                return array(
+                $success = array(
                     "result" => true,
                     "data" => $result_data,
                     "context" => $execution_context
                 );
+                if (is_array($structure_fields)) {
+                    $success['return_structure_fields'] = $structure_fields;
+                }
+                return $success;
             } else {
                 return array(
                     "result" => false,

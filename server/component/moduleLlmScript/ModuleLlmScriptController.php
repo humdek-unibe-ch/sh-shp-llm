@@ -282,10 +282,17 @@ class ModuleLlmScriptController extends BaseController
             $combine_images = array_key_exists('combine_images', $_POST)
                 ? (bool)intval($_POST['combine_images'])
                 : null;
+            $return_structure = array_key_exists('return_structure', $_POST)
+                ? (bool)intval($_POST['return_structure'])
+                : null;
+            $response_schema = array_key_exists('response_schema', $_POST)
+                ? (string)$_POST['response_schema']
+                : null;
 
             $result = $this->scriptService->execute_llm_script(
                 $script_content, $data_config, $test_variables, ($_SESSION['id_user'] ?? null),
-                $model, $temperature, $max_tokens, $sid, $script_name, $combine_images
+                $model, $temperature, $max_tokens, $sid, $script_name, $combine_images,
+                $return_structure, $response_schema
             );
 
             $this->sendJsonResponse($result);
