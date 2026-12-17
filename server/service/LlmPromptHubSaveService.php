@@ -646,7 +646,9 @@ class LlmPromptHubSaveService
             $script['refresh_sections'],
             $change_note,
             null,
-            isset($script['combine_images']) ? $script['combine_images'] : null
+            isset($script['combine_images']) ? $script['combine_images'] : null,
+            isset($script['return_structure']) ? $script['return_structure'] : null,
+            array_key_exists('response_schema', $script) ? $script['response_schema'] : null
         );
         if ($saved === false) {
             throw new RuntimeException('The script could not be saved');

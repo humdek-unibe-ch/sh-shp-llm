@@ -172,7 +172,7 @@ class SaveDb
         'CREATE TABLE llm_prompt_entries (id INTEGER PRIMARY KEY, id_llm_prompt_owner_types INTEGER, owner_id INTEGER, prompt_slot TEXT, title TEXT, id_users_created INTEGER, id_users_updated INTEGER)',
         'CREATE TABLE llm_prompt_locales (id INTEGER PRIMARY KEY, id_llm_prompt_entries INTEGER, id_languages INTEGER, active_version_id INTEGER, active_version_no INTEGER DEFAULT 0, id_users_created INTEGER, id_users_updated INTEGER, updated_at TEXT)',
         'CREATE TABLE llm_prompt_versions (id INTEGER PRIMARY KEY, id_llm_prompt_locales INTEGER, version_no INTEGER, template_raw TEXT, template_hash TEXT, config_json TEXT, metadata_json TEXT, variables_schema_json TEXT, tags_json TEXT, change_note TEXT, based_on_version_id INTEGER, id_users_created INTEGER, created_at TEXT DEFAULT CURRENT_TIMESTAMP)',
-        'CREATE TABLE llm_scripts (id INTEGER PRIMARY KEY, name TEXT, script TEXT, test_variables TEXT, async INTEGER, data_config TEXT, model TEXT, temperature TEXT, max_tokens TEXT, refresh_sections TEXT, combine_images INTEGER, updated_at TEXT, id_llm_prompt_entries INTEGER)',
+        'CREATE TABLE llm_scripts (id INTEGER PRIMARY KEY, name TEXT, script TEXT, test_variables TEXT, async INTEGER, data_config TEXT, model TEXT, temperature TEXT, max_tokens TEXT, refresh_sections TEXT, combine_images INTEGER, return_structure INTEGER, response_schema TEXT, updated_at TEXT, id_llm_prompt_entries INTEGER)',
         'CREATE TABLE llm_memory_rules (id INTEGER PRIMARY KEY, label TEXT, enabled INTEGER, source_type TEXT, trigger_types_json TEXT, storage_mode_override TEXT, data_config_json TEXT, llm_model TEXT, llm_temperature TEXT, llm_max_tokens TEXT, refresh_sections_json TEXT, created_at TEXT, updated_at TEXT, id_users_created INTEGER, id_users_updated INTEGER)',
         'CREATE TABLE llm_memory_keys (id INTEGER PRIMARY KEY, key_code TEXT)',
         'CREATE TABLE llm_memory_rule_keys (id_llm_memory_rules INTEGER, id_llm_memory_keys INTEGER)',
@@ -571,7 +571,7 @@ class StubScripts
         return $this->db->row('SELECT * FROM llm_scripts WHERE id = ?', array($sid));
     }
 
-    public function update_script($sid, $name, $script, $test_variables, $async, $data_config, $model = null, $temperature = null, $max_tokens = null, $refresh_sections = null, $prompt_change_note = null, $prompt_meta_json = null, $combine_images = null)
+    public function update_script($sid, $name, $script, $test_variables, $async, $data_config, $model = null, $temperature = null, $max_tokens = null, $refresh_sections = null, $prompt_change_note = null, $prompt_meta_json = null, $combine_images = null, $return_structure = null, $response_schema = null)
     {
         $this->calls[] = func_get_args();
         if ($this->mode === 'false') {
@@ -579,8 +579,8 @@ class StubScripts
         }
         try {
             LlmTransaction::begin($this->db);
-            $this->db->pdo->prepare('UPDATE llm_scripts SET name = ?, script = ?, test_variables = ?, async = ?, data_config = ?, model = ?, temperature = ?, max_tokens = ?, refresh_sections = ?, combine_images = ? WHERE id = ?')
-                ->execute(array($name, $script, $test_variables, (int)$async, $data_config, $model, $temperature, $max_tokens, $refresh_sections, $combine_images, $sid));
+            $this->db->pdo->prepare('UPDATE llm_scripts SET name = ?, script = ?, test_variables = ?, async = ?, data_config = ?, model = ?, temperature = ?, max_tokens = ?, refresh_sections = ?, combine_images = ?, return_structure = ?, response_schema = ? WHERE id = ?')
+                ->execute(array($name, $script, $test_variables, (int)$async, $data_config, $model, $temperature, $max_tokens, $refresh_sections, $combine_images, $return_structure, $response_schema, $sid));
             // What LlmScriptService::update_script() does after its row update: the real registry
             $this->registry->syncScriptSave($this->fetch_script($sid), $prompt_change_note, $prompt_meta_json);
             if ($this->mode === 'false_after_write') {
@@ -702,10 +702,12 @@ function seedSite($pdo)
     seed($pdo, 'llm_scripts', array(
         array('id' => 5, 'name' => 'Summarizer', 'script' => 'Summarize the chat.', 'test_variables' => '{"a":1}', 'async' => 0,
             'data_config' => '{"x":2}', 'model' => 'gpt-x', 'temperature' => '0.7', 'max_tokens' => '1000',
-            'refresh_sections' => '[1,2]', 'combine_images' => 1, 'updated_at' => '2026-11-03 10:00:00'),
+            'refresh_sections' => '[1,2]', 'combine_images' => 1, 'return_structure' => 1,
+            'response_schema' => '{"type":"object","properties":{"note":{"type":"string"}}}', 'updated_at' => '2026-11-03 10:00:00'),
         array('id' => 6, 'name' => 'Lazy script', 'script' => 'script without registry entry', 'test_variables' => null, 'async' => 1,
             'data_config' => null, 'model' => null, 'temperature' => null, 'max_tokens' => null,
-            'refresh_sections' => null, 'combine_images' => 0, 'updated_at' => '2026-11-04 10:00:00'),
+            'refresh_sections' => null, 'combine_images' => 0, 'return_structure' => 0,
+            'response_schema' => null, 'updated_at' => '2026-11-04 10:00:00'),
     ));
     seed($pdo, 'llm_memory_rules', array(
         array('id' => 7, 'label' => 'Goals', 'enabled' => 1, 'updated_at' => '2026-11-05 12:00:00'),
@@ -1235,11 +1237,13 @@ check('a script text is saved as a new version', $r['ok'] === true && $r['change
 check('update_script gets the row\'s own values for every other column, the note, no meta, the collage flag',
     $s['scripts']->calls === array(array(
         5, 'Summarizer', "Summarize it.\nBriefly.", '{"a":1}', 0, '{"x":2}', 'gpt-x', '0.7', '1000', '[1,2]', 'shorter', null, 1,
+        1, '{"type":"object","properties":{"note":{"type":"string"}}}',
     )));
 $row = $s['db']->row('SELECT * FROM llm_scripts WHERE id = 5');
 check('the script row keeps name, variables, async, data config, model, temperature, tokens, sections and collage flag',
     $row['name'] === 'Summarizer' && $row['test_variables'] === '{"a":1}' && (int)$row['async'] === 0 && $row['data_config'] === '{"x":2}'
-    && $row['model'] === 'gpt-x' && $row['temperature'] === '0.7' && $row['max_tokens'] === '1000' && $row['refresh_sections'] === '[1,2]' && (int)$row['combine_images'] === 1);
+    && $row['model'] === 'gpt-x' && $row['temperature'] === '0.7' && $row['max_tokens'] === '1000' && $row['refresh_sections'] === '[1,2]' && (int)$row['combine_images'] === 1
+    && (int)$row['return_structure'] === 1 && $row['response_schema'] === '{"type":"object","properties":{"note":{"type":"string"}}}');
 check('the version carries the note', $s['db']->value('SELECT change_note FROM llm_prompt_versions WHERE id_llm_prompt_locales = 4 AND version_no = 2') === 'shorter');
 check('the other script is untouched', $s['db']->value('SELECT script FROM llm_scripts WHERE id = 6') === 'script without registry entry');
 check('the script service clears its own caches: the hub queues none for a script', !in_array('CLEAR CACHE_SECTIONS', $s['db']->events, true) && balanced($s));
