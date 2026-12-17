@@ -80,7 +80,7 @@ register_shutdown_function(function () use ($root, $log_file) {
 });
 
 // Real files, byte for byte
-foreach (array('LlmScriptService.php', 'LlmTransaction.php', 'LlmErrorReporter.php') as $file) {
+foreach (array('LlmScriptService.php', 'LlmScriptStructure.php', 'LlmTransaction.php', 'LlmErrorReporter.php') as $file) {
     sandbox_write($service_dir . '/' . $file, file_get_contents($real_service . '/' . $file));
 }
 

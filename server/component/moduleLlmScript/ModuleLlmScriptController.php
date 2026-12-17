@@ -202,11 +202,15 @@ class ModuleLlmScriptController extends BaseController
             $refresh_sections = $_POST['refresh_sections'] ?? null;
             $prompt_change_note = $_POST['prompt_change_note'] ?? null;
             $prompt_meta_json = $_POST['prompt_meta_json'] ?? null;
+            $return_structure = intval($_POST['return_structure'] ?? 0);
+            $response_schema = $_POST['response_schema'] ?? '';
 
             $res = $this->scriptService->update_script(
                 $sid, $name, $script, $test_variables,
                 $async, $data_config, $model, $temperature, $max_tokens, $refresh_sections, $prompt_change_note, $prompt_meta_json,
-                $combine_images
+                $combine_images,
+                $return_structure,
+                $response_schema
             );
 
             if ($res) {

@@ -8,6 +8,7 @@ require_once __DIR__ . "/LlmTransaction.php";
 require_once __DIR__ . "/LlmService.php";
 require_once __DIR__ . "/LlmPromptRegistryService.php";
 require_once __DIR__ . "/LlmScriptImageService.php";
+require_once __DIR__ . "/LlmScriptStructure.php";
 
 /**
  * Service for LLM Script execution.
@@ -139,8 +140,15 @@ class LlmScriptService extends BaseLlmService
      * @param int|bool|null $combine_images When set, stitch images into one collage
      * @return int|false Script ID or false on failure
      */
-    public function update_script($sid, $name, $script, $test_variables, $async, $data_config, $model = null, $temperature = null, $max_tokens = null, $refresh_sections = null, $prompt_change_note = null, $prompt_meta_json = null, $combine_images = null)
+    public function update_script($sid, $name, $script, $test_variables, $async, $data_config, $model = null, $temperature = null, $max_tokens = null, $refresh_sections = null, $prompt_change_note = null, $prompt_meta_json = null, $combine_images = null, $return_structure = null, $response_schema = null)
     {
+        if ($return_structure !== null) {
+            $schema_check = LlmScriptStructure::validateAuthorSchema((bool)$return_structure, $response_schema);
+            if (!$schema_check['ok']) {
+                throw new Exception($schema_check['error']);
+            }
+        }
+
         try {
             LlmTransaction::begin($this->db);
             $current = $this->fetch_script($sid);
@@ -160,6 +168,12 @@ class LlmScriptService extends BaseLlmService
             );
             if ($combine_images !== null) {
                 $update['combine_images'] = (int)((bool)$combine_images);
+            }
+            if ($return_structure !== null) {
+                $update['return_structure'] = (int)((bool)$return_structure);
+                $update['response_schema'] = ($response_schema === null || trim((string)$response_schema) === '')
+                    ? null
+                    : (string)$response_schema;
             }
             $this->db->update_by_ids(LLM_TABLE_SCRIPTS, $update, array('id' => $sid));
 
