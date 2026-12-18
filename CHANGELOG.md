@@ -2,7 +2,7 @@
 
 All notable changes to the **sh-shp-llm** plugin are documented in this file.
 
-## [1.13.0] Work in progress. Not released.
+## [1.13.0]
 
 ### Upgrade notes
 
